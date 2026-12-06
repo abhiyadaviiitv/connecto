@@ -1,5 +1,7 @@
 # Connecto backend
 
+The admin entry point is `/admin`. Requests without a valid staff session go to `/admin/login`. The sign-in page is a placeholder until Firebase session issuance is implemented. The authorization check uses `FIREBASE_PROJECT_ID`, Firebase Application Default Credentials, and the linked active admin record in MongoDB.
+
 Use Node.js 24.11.1, npm 11.6.2 and MongoDB. From this directory, run the following in PowerShell.
 
 ```powershell
