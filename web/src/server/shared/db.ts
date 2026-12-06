@@ -1,0 +1,20 @@
+import { MongoClient } from "mongodb";
+import { readEnvironment } from "./env";
+
+const shared = globalThis as typeof globalThis & {
+  connectoMongo?: MongoClient;
+};
+
+export function getDatabase() {
+  const environment = readEnvironment();
+  shared.connectoMongo ??= new MongoClient(environment.MONGODB_URI, {
+    serverSelectionTimeoutMS: 2_000,
+  });
+  return shared.connectoMongo.db(environment.MONGODB_DB);
+}
+
+export async function closeDatabase() {
+  const client = shared.connectoMongo;
+  delete shared.connectoMongo;
+  await client?.close();
+}

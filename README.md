@@ -1,3 +1,3 @@
 # Connecto
 
-The backend foundation is developed on `develop`. See `web/README.md` on that branch for setup instructions.
+See [backend setup](web/README.md), [API contracts](contracts/), and the [development plan](Connecto_Final_Development_Plan_NextJS.md).

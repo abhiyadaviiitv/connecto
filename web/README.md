@@ -1,0 +1,40 @@
+# Connecto backend
+
+Use Node.js 24.11.1, npm 11.6.2 and MongoDB. From this directory, run the following in PowerShell.
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --wait
+npm install
+npm run dev
+```
+
+For Atlas, add your development machine's public IP to the Atlas project IP access list. Give the application database user read/write access to `connecto`. Set `MONGODB_URI` to the Atlas driver connection string and `MONGODB_DB=connecto` in the ignored `.env`. Skip Docker Compose when using Atlas. Use `npm ci` to install from the lockfile.
+
+```powershell
+Invoke-RestMethod http://localhost:3000/api/health
+npm run worker
+npm run typecheck
+npm run build
+```
+
+The health route returns HTTP 200 with `{"status":"ok"}` when MongoDB responds to a ping. It returns HTTP 503 if the check fails. The worker runs the same database check in a separate Node.js process and exits. Billing jobs will be added in the billing task.
+
+The local API base URL is `http://localhost:3000/api`. An Android emulator can use `http://10.0.2.2:3000/api`. See the [OpenAPI contract](../contracts/openapi.yaml).
+
+`npm run dev` and `npm start` run database setup before starting Next.js. Setup creates the collections, validators and indexes defined in `src/server/shared/schema.ts`. You can also run `npm run db:setup` directly. The pricing service reads enabled rates from `service_rates`. The mobile endpoint will call it after applying the shared host visibility and authorization rules.
+
+### Dummy data (before authentication)
+
+Use a separate development database; do not seed production or real accounts. With MongoDB running, run from `web`:
+
+```powershell
+$env:MONGODB_DB = 'connecto_dev'
+npm run db:setup
+npm run db:seed
+npm run dev
+```
+
+Alternatively set `MONGODB_DB=connecto_dev` in your local ignored `.env` for subsequent terminals. The seed script preserves existing documents and refuses any other database name or production mode. It creates fictional customer, host and admin records, but no authentication identities, real tokens, payments or provider calls. See [database guide](../contracts/database-schema.md) for the collection map and example IDs. Do not implement a public endpoint that accepts an arbitrary user ID as proof of authentication.
+
+For a new feature, put the Route Handler in `app/api/<feature>/route.ts` and business logic in `src/server/modules/<feature>/`. Validate inputs at the route boundary, authorize access using verified identity, and return failures with the shared `apiError` helper. Coordinate and version document, index and validator changes.
