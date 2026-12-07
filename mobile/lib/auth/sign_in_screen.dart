@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'auth_client.dart';
+import 'native_providers.dart';
+import 'phone_sign_in_screen.dart';
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({required this.onSignedIn, super.key});
+
+  final Widget Function(SignedInAccount) onSignedIn;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  final _http = http.Client();
+  bool _busy = false;
+  bool _creatingAccount = false;
+  String? _message;
+
+  Future<void> _openAccount(SignedInAccount account) async {
+    if (!mounted) return;
+    _password.clear();
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => widget.onSignedIn(account)));
+  }
+
+  Future<void> _externalSignIn({required bool phone}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final client = AuthClient(_http);
+    try {
+      final account = phone
+          ? await Navigator.of(context).push<SignedInAccount>(
+              MaterialPageRoute(
+                builder: (_) => PhoneSignInScreen(client: client),
+              ),
+            )
+          : await NativeProviders.google(client);
+      if (account != null) await _openAccount(account);
+    } on SignInFailure catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Sign-in failed. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final client = AuthClient(_http);
+    final email = _email.text.trim();
+    final password = _password.text;
+    try {
+      if (_creatingAccount) {
+        await client.signUp(email, password);
+        if (!mounted) return;
+        setState(() {
+          _creatingAccount = false;
+          _message = 'Open the verification link in your email, then sign in.';
+        });
+      } else {
+        final account = await client.signIn(email, password);
+        await _openAccount(account);
+      }
+    } on SignInFailure catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Connection failed. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _http.close();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final action = _creatingAccount ? 'Create account' : 'Sign in';
+    return Scaffold(
+      appBar: AppBar(title: Text(action)),
+      body: SafeArea(
+        child: Form(
+          key: _form,
+          child: AutofillGroup(
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                TextFormField(
+                  controller: _email,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (value) => (value ?? '').trim().contains('@')
+                      ? null
+                      : 'Enter your email.',
+                ),
+                TextFormField(
+                  controller: _password,
+                  enabled: !_busy,
+                  obscureText: true,
+                  autofillHints: [
+                    _creatingAccount
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
+                  decoration: const InputDecoration(labelText: 'Password'),
+                  onFieldSubmitted: (_) => _submit(),
+                  validator: (value) =>
+                      (value ?? '').isEmpty ||
+                          (_creatingAccount && value!.length < 6)
+                      ? 'Enter a password of at least six characters.'
+                      : null,
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: Text(_busy ? 'Please wait…' : action),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _creatingAccount = !_creatingAccount;
+                          _message = null;
+                        }),
+                  child: Text(
+                    _creatingAccount ? 'Back to sign in' : 'Create an account',
+                  ),
+                ),
+                if (!_creatingAccount && NativeProviders.available) ...[
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _externalSignIn(phone: true),
+                    child: const Text('Sign in with phone'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _externalSignIn(phone: false),
+                    child: const Text('Sign in with Google'),
+                  ),
+                ],
+                if (_message != null)
+                  Semantics(liveRegion: true, child: Text(_message!)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

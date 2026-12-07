@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { MongoClient } from "mongodb";
+import type { Account } from "../src/server/modules/auth/identity";
+import { expireDueCalls, getActiveCall, getCall, requestCall, updateCall } from "../src/server/modules/sessions/calls";
+import { schema } from "../src/server/shared/schema";
+
+test("call requests, ownership, expiry, and reservation races", async () => {
+  const client = new MongoClient("mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true", {
+    serverSelectionTimeoutMS: 3_000,
+  });
+  const db = client.db(`connecto_test_${randomUUID().replaceAll("-", "")}`);
+  const brandId = "brand";
+  const hostId = "host";
+  const actor = (id: string, role: Account["role"]): Account =>
+    ({ id, role, accountStatus: "active", ageVerified: true, brandIds: [brandId] });
+  const customer = actor("customer", "customer");
+  const other = actor("other", "customer");
+  const host = actor(hostId, "host");
+  const request = { hostId, brandId, service: "video" as const, rateVersion: 1 };
+  const now = new Date();
+  try {
+    for (const name of [
+      "users", "host_profiles", "brands", "blocks", "host_availability", "service_rates",
+      "rate_rules", "revenue_share_rules", "interaction_sessions", "host_reservations", "session_events",
+    ] as const) {
+      const { validator, indexes } = schema[name];
+      await db.createCollection(name, { validator });
+      await db.collection(name).createIndexes(indexes);
+    }
+    await db.collection("brands").insertOne({ id: brandId, name: "Demo", slug: "demo", enabled: true, theme: {}, createdAt: now });
+    await db.collection("users").insertOne({ ...host, displayName: "Host", isDummy: false, createdAt: now });
+    await db.collection("host_profiles").insertOne({
+      id: "host-profile", userId: hostId, bio: "Test host", languageIds: [], categoryIds: [],
+      approvalStatus: "approved", ratingCount: 0, ratingSum: 0, featured: false, createdAt: now,
+    });
+    await db.collection("host_availability").insertOne({
+      id: "availability", hostId, online: true, chatEnabled: false, audioEnabled: false,
+      videoEnabled: true, lastSeenAt: now, createdAt: now,
+    });
+    await db.collection("service_rates").insertOne({
+      ...request, amountPaise: 700, currency: "INR", unit: "minute", enabled: true, updatedAt: now,
+    });
+    await db.collection("rate_rules").insertOne({
+      id: "rate-rule", brandId, service: "video", minPaise: 100, maxPaise: 1500,
+      hostEditable: true, unit: "minute", billingIncrementSeconds: 60, createdAt: now,
+    });
+    await db.collection("revenue_share_rules").insertOne({
+      id: "share-rule", brandId, service: "video", hostShareBps: 5000, effectiveAt: now, createdAt: now,
+    });
+
+    await assert.rejects(requestCall(db, host, request, "host-request"), { code: "CALL_FORBIDDEN" });
+    const attempts = await Promise.allSettled([
+      requestCall(db, customer, request, "first"),
+      requestCall(db, other, request, "second"),
+    ]);
+    const winnerIndex = attempts.findIndex((attempt) => attempt.status === "fulfilled");
+    assert.equal(attempts.filter((attempt) => attempt.status === "fulfilled").length, 1);
+    assert.equal(attempts.filter((attempt) => attempt.status === "rejected" &&
+      attempt.reason.code === "CALL_BUSY").length, 1);
+    const winner = winnerIndex === 0 ? customer : other;
+    const loser = winnerIndex === 0 ? other : customer;
+    const key = winnerIndex === 0 ? "first" : "second";
+
+    const { call, created } = await requestCall(db, winner, request, key);
+    assert.equal(created, false);
+    assert.equal(call.status, "ringing");
+    assert.equal((await getActiveCall(db, host))?.id, call.id);
+    assert.equal(await getActiveCall(db, loser), null);
+    assert.equal(call.priceSnapshot.amountPaise, 700);
+    await assert.rejects(requestCall(db, winner, { ...request, rateVersion: 2 }, key), { code: "IDEMPOTENCY_CONFLICT" });
+    await assert.rejects(getCall(db, loser, call.id), { code: "CALL_NOT_FOUND" });
+    await assert.rejects(updateCall(db, winner, call.id, "accept"), { code: "CALL_FORBIDDEN" });
+    assert.equal((await updateCall(db, host, call.id, "accept")).status, "accepted");
+    assert.equal((await updateCall(db, host, call.id, "accept")).status, "accepted");
+    assert.equal((await updateCall(db, winner, call.id, "end")).status, "cancelled");
+    assert.equal(await db.collection("host_reservations").countDocuments(), 0);
+    assert.equal(await getActiveCall(db, host), null);
+
+    const declined = await requestCall(db, loser, request, "declined");
+    assert.equal((await updateCall(db, host, declined.call.id, "decline")).status, "rejected");
+
+    const timedOut = await requestCall(db, winner, request, "timed-out");
+    await db.collection("host_reservations").updateOne(
+      { sessionId: timedOut.call.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } },
+    );
+    const next = await requestCall(db, loser, request, "after-timeout");
+    assert.equal(next.call.status, "ringing");
+    assert.equal((await getCall(db, winner, timedOut.call.id)).status, "missed");
+    assert.equal((await updateCall(db, loser, next.call.id, "end")).status, "cancelled");
+    const missed = await requestCall(db, winner, request, "worker-missed");
+    const afterDeadline = new Date(missed.call.ringingExpiresAt.getTime() + 1);
+    const sweep = await Promise.all([expireDueCalls(db, afterDeadline), expireDueCalls(db, afterDeadline)]);
+    assert.equal(sweep[0] + sweep[1], 1);
+    assert.equal(await db.collection("session_events").countDocuments({ sessionId: missed.call.id, operationId: "expire" }), 1);
+    assert.equal((await getCall(db, winner, missed.call.id)).status, "missed");
+
+    const accepted = await requestCall(db, loser, request, "worker-accepted");
+    await updateCall(db, host, accepted.call.id, "accept");
+    assert.equal(await expireDueCalls(db, new Date(accepted.call.ringingExpiresAt.getTime() + 1)), 0);
+    assert.equal(await expireDueCalls(db, new Date(Date.now() + 125_000)), 1);
+    assert.equal((await getCall(db, loser, accepted.call.id)).status, "failed");
+    assert.equal(await db.collection("host_reservations").countDocuments(), 0);
+    assert.equal(await db.collection("interaction_sessions").countDocuments({ chargedPaise: { $ne: 0 } }), 0);
+  } finally {
+    try { await db.dropDatabase(); } finally { await client.close(); }
+  }
+});

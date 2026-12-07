@@ -31,7 +31,110 @@ paths:
                 error:
                   code: DATABASE_UNAVAILABLE
                   message: Database unavailable
+  /auth/me:
+    get:
+      operationId: getIdentity
+      summary: Resolve a verified Firebase token to a Connecto account
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Linked account or onboarding required
+          content:
+            application/json:
+              example: {account: null, onboardingRequired: true}
+        '401':
+          description: Missing, invalid, expired, or revoked token
+        '403':
+          description: Unverified contact or unavailable account
+  /sessions:
+    get:
+      operationId: getActiveCall
+      summary: Get the caller's current incoming or outgoing call
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Current call or null
+          content:
+            application/json:
+              example: {call: null}
+    post:
+      operationId: requestCall
+      summary: Reserve a host and start a ringing call
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [brandId, hostId, service, rateVersion]
+              properties:
+                brandId: {type: string}
+                hostId: {type: string}
+                service: {enum: [audio, video]}
+                rateVersion: {type: integer, minimum: 1}
+      responses:
+        '201':
+          description: Call created
+        '200':
+          description: Original call returned for an identical retry
+        '409':
+          description: Busy participant, unavailable rate or host, or idempotency conflict
+  /sessions/{sessionId}:
+    parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema: {type: string}
+    get:
+      operationId: getCall
+      summary: Read a call as one of its participants
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Call details
+        '404':
+          description: Call unavailable to the requester
+    patch:
+      operationId: updateCall
+      summary: Accept, decline, or end a call
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {enum: [accept, decline, end]}
+      responses:
+        '200':
+          description: Updated call
+        '403':
+          description: Requester cannot perform the action
+        '404':
+          description: Call unavailable to the requester
+        '409':
+          description: Invalid transition
 components:
+  securitySchemes:
+    firebaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     ApiError:
       type: object

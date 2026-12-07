@@ -14,9 +14,12 @@
     "prestart": "npm run db:setup",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test:calls": "tsx --test tests/calls.integration.ts",
+    "test:auth": "tsx --test tests/auth-emulator.integration.ts",
     "db:setup": "tsx scripts/setup-db.ts",
     "db:seed": "tsx scripts/seed-db.ts",
-    "worker": "tsx worker/index.ts"
+    "worker": "tsx worker/index.ts",
+    "worker:calls": "tsx worker/index.ts --watch-calls"
   },
   "dependencies": {
     "dotenv": "17.2.3",
