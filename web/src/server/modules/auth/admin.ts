@@ -1,17 +1,15 @@
 import "server-only";
-import { getApp, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDatabase } from "../../shared/db";
+import { firebaseAuth } from "./firebase";
 
 export async function requireAdmin() {
   const session = (await cookies()).get("connecto_admin_session")?.value;
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!session || !projectId) redirect("/admin/login");
 
-  const app = getApps().length ? getApp() : initializeApp({ projectId });
-  const claims = await getAuth(app).verifySessionCookie(session, true).catch(() => null);
+  const claims = await firebaseAuth().verifySessionCookie(session, true).catch(() => null);
   if (!claims) redirect("/admin/login");
 
   const database = getDatabase();

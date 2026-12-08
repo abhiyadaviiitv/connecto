@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'auth/auth_client.dart';
+import 'auth/sign_in_screen.dart';
 import 'brand.dart';
+import 'rtc/video_track_probe.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
 
@@ -16,22 +19,55 @@ class ConnectoApp extends StatelessWidget {
     return MaterialApp(
       title: brand.title,
       theme: ThemeData(colorSchemeSeed: brand.seedColor, useMaterial3: true),
-      home: Scaffold(
-        appBar: AppBar(title: Text(brand.title)),
-        body: SafeArea(
-          child: Center(
-            child: Wrap(
-              spacing: 12,
-              children: [
-                for (final role in PreviewRole.values)
-                  _RolePreviewButton(role: role),
-              ],
+      home: rtcProbeEnabled
+          ? const VideoTrackProbe()
+          : Scaffold(
+              appBar: AppBar(title: Text(brand.title)),
+              body: SafeArea(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Builder(
+                        builder: (context) => FilledButton.tonal(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const SignInScreen(onSignedIn: _signedInHome),
+                            ),
+                          ),
+                          child: const Text('Sign in or create an account'),
+                        ),
+                      ),
+                      for (final role in PreviewRole.values)
+                        _RolePreviewButton(role: role),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
+}
+
+Widget _signedInHome(SignedInAccount account) {
+  if (account.status == 'active') {
+    if (account.role == 'customer') {
+      return const _RoleHome(role: PreviewRole.customer, isPreview: false);
+    }
+    if (account.role == 'host') {
+      return const _RoleHome(role: PreviewRole.host, isPreview: false);
+    }
+  }
+  final message = switch (account.role) {
+    null => 'Your identity is verified. Connecto onboarding is the next step.',
+    'admin' => 'Use the Connecto Admin website for staff access.',
+    _ => 'Your Connecto account is pending approval.',
+  };
+  return Scaffold(
+    appBar: AppBar(title: const Text('Connecto account')),
+    body: Padding(padding: const EdgeInsets.all(24), child: Text(message)),
+  );
 }
 
 class _RolePreviewButton extends StatelessWidget {
@@ -43,18 +79,18 @@ class _RolePreviewButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = role == PreviewRole.customer ? 'Customer' : 'Host';
     return FilledButton(
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => _RoleHome(role: role)),
-      ),
+      onPressed: () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => _RoleHome(role: role))),
       child: Text('$label preview'),
     );
   }
 }
 
 class _RoleHome extends StatefulWidget {
-  const _RoleHome({required this.role});
+  const _RoleHome({required this.role, this.isPreview = true});
 
   final PreviewRole role;
+  final bool isPreview;
 
   @override
   State<_RoleHome> createState() => _RoleHomeState();
@@ -67,16 +103,22 @@ class _RoleHomeState extends State<_RoleHome> {
   Widget build(BuildContext context) {
     final customer = widget.role == PreviewRole.customer;
     final secondary = customer ? 'Recent' : 'Earnings';
+    final title = customer ? 'Customer' : 'Host';
     return Scaffold(
-      appBar: AppBar(title: Text(customer ? 'Customer preview' : 'Host preview')),
+      appBar: AppBar(title: Text(widget.isPreview ? '$title preview' : title)),
       body: Center(child: Text(selected == 0 ? 'Home' : secondary)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
         onDestinationSelected: (index) => setState(() => selected = index),
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Home',
+          ),
           NavigationDestination(
-            icon: Icon(customer ? Icons.history : Icons.account_balance_wallet_outlined),
+            icon: Icon(
+              customer ? Icons.history : Icons.account_balance_wallet_outlined,
+            ),
             label: secondary,
           ),
         ],

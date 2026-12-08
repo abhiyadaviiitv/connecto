@@ -2,6 +2,12 @@
 
 The admin entry point is `/admin`. Requests without a valid staff session go to `/admin/login`. The sign-in page is a placeholder until Firebase session issuance is implemented. The authorization check uses `FIREBASE_PROJECT_ID`, Firebase Application Default Credentials, and the linked active admin record in MongoDB.
 
+Mobile token verification also uses `FIREBASE_PROJECT_ID` and Firebase Application Default Credentials. For local Firebase use, point `GOOGLE_APPLICATION_CREDENTIALS` to the service account file outside the repository. Mobile accounts require a verified email or phone. Connecto onboarding links the Firebase UID to a MongoDB account.
+
+Run `npm run test:calls` with the local Docker MongoDB replica set running. Run `npm run test:auth` with the Firebase Auth emulator on loopback, using project `demo-connecto` and `FIREBASE_AUTH_EMULATOR_HOST` set to its address. Both tests create isolated local MongoDB databases and remove the fixtures when done.
+
+Run `npm run worker:calls` in a separate process to check overdue reservations every second. Unanswered ringing calls become `missed`; accepted calls that fail to connect before their deadline become `failed`. The worker records the transition and releases the reservation in a single transaction. `npm run worker` still runs a one-time database check.
+
 Use Node.js 24.11.1, npm 11.6.2 and MongoDB. From this directory, run the following in PowerShell.
 
 ```powershell

@@ -548,6 +548,13 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ## 12. Testing: what both developers must demonstrate
 
+### Next test session
+
+1. [ ] **Camera and blur.** Rejoin the Android Agora test with the TECNO sending and emulator receiving. Check the face and hair outline, headphones, a hand over one eye or the mouth, and a phone crossing a cheek. Check lighting, rotation, reconnect, and backgrounding. Record any sharp object outside the intended region or any raw frame. iOS still needs a physical-device pass.
+2. [ ] **Configure Firebase for Days 4 and 5.** Use one development Firebase project. Enable Email/Password, Phone and Google. Set the backend project ID and service-account credential path. Register Android package `com.example.connecto_mobile` with the debug SHA-1 and SHA-256, collect the Android Firebase IDs and the web OAuth client ID, and add a fictional test phone number and code. Use the [mobile setup commands](mobile/README.md).
+3. [ ] **Day 4.** Verify email sign-up, rejection before email verification, successful sign-in, and the onboarding or role-specific screen. Link two authorized test identities to development customer and host fixtures. Check call request, participant-only reads, accept, decline, cancel and the agreed-rate snapshot.
+4. [ ] **Day 5.** Verify a correct and incorrect phone OTP, Google account selection and sign-in, and email as a regression check. Confirm staff and pending or age-unverified accounts cannot call. Start the expiry worker and verify one of two competing requests gets the reservation, an unanswered call becomes missed, and the host can take another request after timeout.
+
 | Test case | Expected result | Lead |
 |---|---|---|
 | Underage signup or unapproved host | Prevent prohibited registration/interaction | Arjun |

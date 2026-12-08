@@ -1,0 +1,44 @@
+import 'package:connecto_mobile/brand.dart';
+import 'package:connecto_mobile/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('Connecto opens sign-in and account creation', (tester) async {
+    await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
+    await tester.tap(find.text('Sign in or create an account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Back to sign in'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your email.'), findsOneWidget);
+    expect(
+      find.text('Enter a password of at least six characters.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Android offers both providers and validates a phone number', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
+    await tester.tap(find.text('Sign in or create an account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    await tester.tap(find.text('Sign in with phone'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter a phone number with its country code.'),
+      findsOneWidget,
+    );
+  });
+}
