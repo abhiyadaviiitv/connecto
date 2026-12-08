@@ -68,14 +68,14 @@ class _SignInScreenState extends State<SignInScreen> {
     final password = _password.text;
     try {
       if (_creatingAccount) {
-        await client.signUp(email, password);
+        await NativeProviders.signUp(email, password);
         if (!mounted) return;
         setState(() {
           _creatingAccount = false;
           _message = 'Open the verification link in your email, then sign in.';
         });
       } else {
-        final account = await client.signIn(email, password);
+        final account = await NativeProviders.signIn(client, email, password);
         await _openAccount(account);
       }
     } on SignInFailure catch (error) {

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 const rtcProbeEnabled =
-    kDebugMode && bool.fromEnvironment('CONNECTO_RTC_PROBE');
+    kDebugMode && bool.fromEnvironment('CONNECTO_RTC_PROBE', defaultValue: true);
 const _appId = String.fromEnvironment('AGORA_APP_ID');
 const _channel = String.fromEnvironment('AGORA_TEST_CHANNEL');
 const _publisherUid = 101;

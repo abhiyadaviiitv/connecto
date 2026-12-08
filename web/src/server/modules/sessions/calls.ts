@@ -205,6 +205,36 @@ export async function getCall(db: Db, actor: Account, callId: string) {
   ));
 }
 
+export async function getRtcRoomAccess(db: Db, actor: Account, callId: string) {
+  const access = await db.client.withSession((session) => session.withTransaction(async () => {
+    const now = new Date();
+    const call = await getParticipantCall(db, session, actor, callId, now);
+    if (call.status !== "accepted") return null;
+
+    const reservation = await reservations(db).findOne({
+      sessionId: call.id, hostId: call.hostId, customerId: call.customerId,
+      expiresAt: { $gt: now },
+    }, { session });
+    if (!reservation) return null;
+
+    const approvedHost = await db.collection("host_profiles").findOne(
+      { userId: call.hostId, approvalStatus: "approved" }, { session, projection: { _id: 1 } },
+    );
+    if (!approvedHost) throw new HttpError(403, "CALL_FORBIDDEN", "Host approval is required");
+
+    return {
+      channel: `call_${call.id}`,
+      uid: actor.role === "host" ? 102 : 101,
+      deadline: reservation.expiresAt,
+    };
+  }));
+  // Throw after the transaction so an expired call's state change is committed.
+  if (!access) {
+    throw new HttpError(409, "INVALID_CALL_STATE", "The call must be accepted and within its connection window");
+  }
+  return access;
+}
+
 export async function getActiveCall(db: Db, actor: Account) {
   return db.client.withSession((session) => session.withTransaction(async () => {
     const reservation = await reservations(db).findOne(

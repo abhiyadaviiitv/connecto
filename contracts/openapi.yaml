@@ -129,6 +129,41 @@ paths:
           description: Call unavailable to the requester
         '409':
           description: Invalid transition
+  /sessions/{sessionId}/rtc-token:
+    post:
+      operationId: issueCallRtcToken
+      summary: Get short-lived Agora credentials as a participant in an accepted call
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Room credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appId, channel, uid, token, expiresAt]
+                properties:
+                  appId: {type: string}
+                  channel: {type: string}
+                  uid: {type: integer}
+                  token: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        '401':
+          description: Missing or invalid Firebase bearer token
+        '403':
+          description: Account or host approval is required
+        '404':
+          description: Call unavailable to the requester
+        '409':
+          description: Call is outside the accepted connection window
+        '503':
+          description: RTC authorization or a backend dependency is unavailable
 components:
   securitySchemes:
     firebaseBearer:

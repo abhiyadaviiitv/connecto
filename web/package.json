@@ -22,6 +22,7 @@
     "worker:calls": "tsx worker/index.ts --watch-calls"
   },
   "dependencies": {
+    "agora-token": "2.0.7",
     "dotenv": "17.2.3",
     "firebase-admin": "14.5.1",
     "mongodb": "7.0.0",

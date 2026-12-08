@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'auth_client.dart';
@@ -99,6 +100,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   String _errorMessage(Object error) {
     if (error is SignInFailure) return error.message;
     if (error is FirebaseAuthException) {
+      if (kDebugMode) debugPrint('Connecto phone sign-in: ${error.code}');
       return switch (error.code) {
         'invalid-phone-number' =>
           'Enter a valid phone number with a country code.',
@@ -107,6 +109,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         'too-many-requests' ||
         'quota-exceeded' => 'Too many SMS requests. Try again later.',
         'operation-not-allowed' => 'Enable Phone sign-in in Firebase.',
+        'app-not-authorized' || 'invalid-app-credential' =>
+          'Firebase could not verify this build. Check its Android signing fingerprints.',
+        'billing-not-enabled' =>
+          'Real SMS requires Firebase billing. Use the configured test number for development.',
         _ => 'Phone verification failed. Check the Firebase configuration and try again.',
       };
     }

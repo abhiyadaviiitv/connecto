@@ -10,42 +10,56 @@ void main() => runApp(ConnectoApp(brand: Brand.current));
 enum PreviewRole { customer, host }
 
 class ConnectoApp extends StatelessWidget {
-  const ConnectoApp({required this.brand, super.key});
+  const ConnectoApp({
+    required this.brand,
+    this.showVideoTest = rtcProbeEnabled,
+    super.key,
+  });
 
   final Brand brand;
+  final bool showVideoTest;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: brand.title,
       theme: ThemeData(colorSchemeSeed: brand.seedColor, useMaterial3: true),
-      home: rtcProbeEnabled
-          ? const VideoTrackProbe()
-          : Scaffold(
-              appBar: AppBar(title: Text(brand.title)),
-              body: SafeArea(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Builder(
-                        builder: (context) => FilledButton.tonal(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const SignInScreen(onSignedIn: _signedInHome),
-                            ),
-                          ),
-                          child: const Text('Sign in or create an account'),
-                        ),
+      home: Scaffold(
+        appBar: AppBar(title: Text(brand.title)),
+        body: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Builder(
+                  builder: (context) => FilledButton.tonal(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const SignInScreen(onSignedIn: _signedInHome),
                       ),
-                      for (final role in PreviewRole.values)
-                        _RolePreviewButton(role: role),
-                    ],
+                    ),
+                    child: const Text('Sign in or create an account'),
                   ),
                 ),
-              ),
+                if (showVideoTest)
+                  Builder(
+                    builder: (context) => OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const VideoTrackProbe(),
+                        ),
+                      ),
+                      child: const Text('Video track test'),
+                    ),
+                  ),
+                for (final role in PreviewRole.values)
+                  _RolePreviewButton(role: role),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -2,4 +2,5 @@
 .flutter-plugins-dependencies
 build/
 android/local.properties
+android/app/google-services.json
 ios/Pods/
