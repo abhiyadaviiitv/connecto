@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { MongoClient } from "mongodb";
 import type { Account } from "../src/server/modules/auth/identity";
-import { expireDueCalls, getActiveCall, getCall, requestCall, updateCall } from "../src/server/modules/sessions/calls";
+import { expireDueCalls, getActiveCall, getCall, getRtcRoomAccess, requestCall, updateCall } from "../src/server/modules/sessions/calls";
 import { schema } from "../src/server/shared/schema";
 
 test("call requests, ownership, expiry, and reservation races", async () => {
@@ -71,10 +71,18 @@ test("call requests, ownership, expiry, and reservation races", async () => {
     assert.equal(call.priceSnapshot.amountPaise, 700);
     await assert.rejects(requestCall(db, winner, { ...request, rateVersion: 2 }, key), { code: "IDEMPOTENCY_CONFLICT" });
     await assert.rejects(getCall(db, loser, call.id), { code: "CALL_NOT_FOUND" });
+    await assert.rejects(getRtcRoomAccess(db, winner, call.id), { code: "INVALID_CALL_STATE" });
     await assert.rejects(updateCall(db, winner, call.id, "accept"), { code: "CALL_FORBIDDEN" });
     assert.equal((await updateCall(db, host, call.id, "accept")).status, "accepted");
     assert.equal((await updateCall(db, host, call.id, "accept")).status, "accepted");
+    const customerAccess = await getRtcRoomAccess(db, winner, call.id);
+    const hostAccess = await getRtcRoomAccess(db, host, call.id);
+    assert.equal(customerAccess.channel, hostAccess.channel);
+    assert.notEqual(customerAccess.uid, hostAccess.uid);
+    assert.ok(customerAccess.deadline.getTime() > Date.now());
+    await assert.rejects(getRtcRoomAccess(db, loser, call.id), { code: "CALL_NOT_FOUND" });
     assert.equal((await updateCall(db, winner, call.id, "end")).status, "cancelled");
+    await assert.rejects(getRtcRoomAccess(db, winner, call.id), { code: "INVALID_CALL_STATE" });
     assert.equal(await db.collection("host_reservations").countDocuments(), 0);
     assert.equal(await getActiveCall(db, host), null);
 

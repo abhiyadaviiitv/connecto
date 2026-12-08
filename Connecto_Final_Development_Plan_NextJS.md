@@ -548,12 +548,25 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ## 12. Testing: what both developers must demonstrate
 
-### Next test session
+### Carry-over checklist
 
-1. [ ] **Camera and blur.** Rejoin the Android Agora test with the TECNO sending and emulator receiving. Check the face and hair outline, headphones, a hand over one eye or the mouth, and a phone crossing a cheek. Check lighting, rotation, reconnect, and backgrounding. Record any sharp object outside the intended region or any raw frame. iOS still needs a physical-device pass.
-2. [ ] **Configure Firebase for Days 4 and 5.** Use one development Firebase project. Enable Email/Password, Phone and Google. Set the backend project ID and service-account credential path. Register Android package `com.example.connecto_mobile` with the debug SHA-1 and SHA-256, collect the Android Firebase IDs and the web OAuth client ID, and add a fictional test phone number and code. Use the [mobile setup commands](mobile/README.md).
-3. [ ] **Day 4.** Verify email sign-up, rejection before email verification, successful sign-in, and the onboarding or role-specific screen. Link two authorized test identities to development customer and host fixtures. Check call request, participant-only reads, accept, decline, cancel and the agreed-rate snapshot.
-4. [ ] **Day 5.** Verify a correct and incorrect phone OTP, Google account selection and sign-in, and email as a regression check. Confirm staff and pending or age-unverified accounts cannot call. Start the expiry worker and verify one of two competing requests gets the reservation, an unanswered call becomes missed, and the host can take another request after timeout.
+Update this checklist after each development or test session. Mark items complete when verified and keep deferred checks visible while later days proceed.
+
+- [x] **Day 3 video baseline.** Two-device Android video track worked in live testing.
+- [ ] **Day 3 filter follow-up.** Retest face and hair edges, headphones, hands and objects crossing the face, lighting, rotation, reconnect, and sender backgrounding. Refine the blur and check the iOS implementation on a device when available.
+- [x] **Day 4 email baseline.** Verified email and signed in on Android after fixing the backend database health issue.
+- [ ] **Day 4 remaining live checks.** Verify that unverified email is rejected. Link authorized development identities to customer and host fixtures and verify role screens, call request, participant-only reads, accept, decline, cancel, and the agreed-rate snapshot.
+- [ ] **Day 5 Firebase configuration.** The refreshed `google-services.json` includes Android and web OAuth clients and matches the Android debug SHA-1. Confirm SHA-256 and Phone are configured in Firebase, and verify the fictional test number and code. Follow the [mobile setup](mobile/README.md).
+- [ ] **Day 5 remaining live checks.** Verify an incorrect test OTP is rejected and repeat email sign-in after the rebuild. Confirm staff, pending, and age-unverified accounts cannot call. Submit a fresh request after timeout to confirm the host can receive another call.
+- [x] **Day 5 live reservation and timeout.** Customer A received a ringing call with a 500 paise/minute price snapshot, and Customer B received `409 CALL_BUSY`. Atlas confirmed the first call became `missed` with `endReason: timeout` and its reservation was removed.
+- [x] **Day 5 Google sign-in.** User reported completing the Android Google sign-in test.
+- [x] **Day 5 API test fixture setup.** Linked two verified Firebase customers and one verified Firebase host in `connecto_dev` and read back the role and UID mappings. Refresh the development host's presence before call tests if the two-minute window has elapsed.
+- [x] **Day 5 fictional OTP.** User confirmed sign-in works with the Firebase-configured test number.
+- [ ] **Real SMS delivery.** User reported that sending to a real Indian number fails. Retest once Cloud Billing is linked and India is allowed under the project's SMS region policy.
+- [x] **Day 6 backend implementation.** Added RTC token issuance for eligible participants on an accepted call. Type checking, call integration tests, token signing with test values, and unauthenticated route denial passed.
+- [ ] **Day 6 live checks.** Configure the Agora App ID and certificate on the backend. Test both participants getting tokens for the same room, distinct UIDs, and denial before acceptance, for an unrelated account, and after end or expiry. Test a live room join once the Flutter call screen consumes the credentials.
+- [ ] **Android launch verification.** Confirm the latest shared APK opens on the TECNO and the emulator before the joint test. The emulator previously showed an Android System UI dialog.
+- [ ] **iOS setup and verification.** Add the Flutter iOS runner, choose the bundle ID, configure Firebase and platform sign-in, then build and test on a Mac and iPhone. Track camera blur separately from sign-in.
 
 | Test case | Expected result | Lead |
 |---|---|---|

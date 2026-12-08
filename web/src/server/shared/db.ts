@@ -1,6 +1,8 @@
 import { MongoClient } from "mongodb";
 import { readEnvironment } from "./env";
 
+export const DATABASE_TIMEOUT_MS = 8_000;
+
 const shared = globalThis as typeof globalThis & {
   connectoMongo?: MongoClient;
 };
@@ -8,7 +10,7 @@ const shared = globalThis as typeof globalThis & {
 export function getDatabase() {
   const environment = readEnvironment();
   shared.connectoMongo ??= new MongoClient(environment.MONGODB_URI, {
-    serverSelectionTimeoutMS: 2_000,
+    serverSelectionTimeoutMS: DATABASE_TIMEOUT_MS,
   });
   return shared.connectoMongo.db(environment.MONGODB_DB);
 }

@@ -4,6 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('the debug menu opens video testing and returns to sign-in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const ConnectoApp(brand: Brand.connecto, showVideoTest: true),
+    );
+    await tester.tap(find.text('Video track test'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agora App ID'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in or create an account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email'), findsOneWidget);
+  });
+
   testWidgets('Connecto opens sign-in and account creation', (tester) async {
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     await tester.tap(find.text('Sign in or create an account'));

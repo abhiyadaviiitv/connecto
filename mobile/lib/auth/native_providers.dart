@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -22,47 +23,57 @@ class NativeProviders {
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static Future<FirebaseAuth> auth() async {
-    if (!available ||
-        [
-          _firebaseKey,
-          _appId,
-          _projectId,
-          _senderId,
-        ].any((value) => value.isEmpty)) {
+    final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    if (!isIOS && !available) {
       throw const SignInFailure(
-        'Configure the Android Firebase app to use this sign-in method.',
+        'Firebase sign-in is available on Android and iOS.',
       );
     }
     try {
-      return await (_firebase ??= _initialize());
+      return await (_firebase ??= _initialize(isIOS: isIOS));
     } catch (_) {
       _firebase = null;
       rethrow;
     }
   }
 
-  static Future<FirebaseAuth> _initialize() async {
-    final app = await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: _firebaseKey,
-        appId: _appId,
-        messagingSenderId: _senderId,
-        projectId: _projectId,
-      ),
-    );
-    return FirebaseAuth.instanceFor(app: app);
+  static Future<FirebaseAuth> _initialize({required bool isIOS}) async {
+    final hasOverride =
+        !isIOS &&
+        [
+          _firebaseKey,
+          _appId,
+          _projectId,
+          _senderId,
+        ].every((value) => value.isNotEmpty);
+    try {
+      final app = await Firebase.initializeApp(
+        options: hasOverride
+            ? const FirebaseOptions(
+                apiKey: _firebaseKey,
+                appId: _appId,
+                messagingSenderId: _senderId,
+                projectId: _projectId,
+              )
+            : null,
+      );
+      return FirebaseAuth.instanceFor(app: app);
+    } on PlatformException {
+      throw SignInFailure(
+        isIOS
+            ? 'Add GoogleService-Info.plist to the iOS Runner target.'
+            : 'Add google-services.json to android/app and rebuild Connecto.',
+      );
+    }
   }
 
   static Future<SignedInAccount> google(AuthClient client) async {
-    if (_googleClientId.isEmpty) {
-      throw const SignInFailure(
-        'Configure GOOGLE_WEB_CLIENT_ID to use Google Sign-In.',
-      );
-    }
     await auth();
     final google = GoogleSignIn.instance;
     try {
-      await (_google ??= google.initialize(serverClientId: _googleClientId));
+      await (_google ??= google.initialize(
+        serverClientId: _googleClientId.isEmpty ? null : _googleClientId,
+      ));
     } catch (_) {
       _google = null;
       rethrow;
@@ -102,4 +113,57 @@ class NativeProviders {
       await firebase.signOut();
     }
   }
+
+  static Future<void> signUp(String email, String password) async {
+    final firebase = await auth();
+    try {
+      final result = await firebase.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      try {
+        await result.user!.sendEmailVerification();
+      } on FirebaseAuthException {
+        throw const SignInFailure(
+          'Account created, but the verification email could not be sent.',
+        );
+      } finally {
+        await firebase.signOut();
+      }
+    } on FirebaseAuthException catch (error) {
+      throw _emailFailure(error, creating: true);
+    }
+  }
+
+  static Future<SignedInAccount> signIn(
+    AuthClient client,
+    String email,
+    String password,
+  ) async {
+    try {
+      return await exchange(
+        EmailAuthProvider.credential(email: email, password: password),
+        client,
+      );
+    } on FirebaseAuthException catch (error) {
+      throw _emailFailure(error, creating: false);
+    }
+  }
+
+  static SignInFailure _emailFailure(
+    FirebaseAuthException error, {
+    required bool creating,
+  }) => SignInFailure(switch (error.code) {
+    'weak-password' => 'Use a stronger password.',
+    'email-already-in-use' =>
+      'This email already has an account. Try signing in.',
+    'operation-not-allowed' =>
+      'Email sign-in is unavailable for this Firebase project.',
+    'too-many-requests' => 'Too many attempts. Try again later.',
+    'network-request-failed' => 'Connection failed. Try again.',
+    _ =>
+      creating
+          ? 'Could not create the account. Check your email and password.'
+          : 'Could not sign in. Check your email and password.',
+  });
 }

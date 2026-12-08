@@ -1,5 +1,5 @@
-import { getDatabase } from "../../shared/db";
+import { DATABASE_TIMEOUT_MS, getDatabase } from "../../shared/db";
 
 export async function checkDatabase() {
-  await getDatabase().command({ ping: 1 }, { timeoutMS: 2_000 });
+  await getDatabase().command({ ping: 1 }, { timeoutMS: DATABASE_TIMEOUT_MS });
 }

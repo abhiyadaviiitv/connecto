@@ -19,27 +19,11 @@ class SignedInAccount {
 class AuthClient {
   AuthClient(this._client);
 
-  static const _key = String.fromEnvironment('FIREBASE_WEB_API_KEY');
-  static const _apiOrigin = String.fromEnvironment('CONNECTO_API_ORIGIN');
+  static const _apiOrigin = String.fromEnvironment(
+    'CONNECTO_API_ORIGIN',
+    defaultValue: kDebugMode ? 'http://127.0.0.1:3000' : '',
+  );
   final http.Client _client;
-
-  Future<void> signUp(String email, String password) async {
-    final token = await _getToken('signUp', email, password);
-    final response = await _firebase('sendOobCode', {
-      'requestType': 'VERIFY_EMAIL',
-      'idToken': token,
-    });
-    if (response.statusCode != 200) {
-      throw const SignInFailure(
-        'Account created, but the verification email could not be sent.',
-      );
-    }
-  }
-
-  Future<SignedInAccount> signIn(String email, String password) async {
-    final token = await _getToken('signInWithPassword', email, password);
-    return resolveIdentity(token);
-  }
 
   Future<SignedInAccount> resolveIdentity(String token) async {
     final api = Uri.tryParse(_apiOrigin);
@@ -83,49 +67,6 @@ class AuthClient {
       );
     }
     throw const SignInFailure('Connecto returned an invalid account response.');
-  }
-
-  Future<String> _getToken(String action, String email, String password) async {
-    final result = await _firebase(action, {
-      'email': email,
-      'password': password,
-      'returnSecureToken': true,
-    });
-    final body = _body(result);
-    final token = body['idToken'];
-    if (result.statusCode == 200 && token is String && token.isNotEmpty) {
-      return token;
-    }
-    final error = body['error'];
-    final code = error is Map<String, dynamic> ? error['message'] : null;
-    throw SignInFailure(switch (code) {
-      'WEAK_PASSWORD' => 'Use a stronger password.',
-      'EMAIL_EXISTS' => 'This email already has an account. Try signing in.',
-      'OPERATION_NOT_ALLOWED' =>
-        'Email sign-in is unavailable for this Firebase project.',
-      'TOO_MANY_ATTEMPTS_TRY_LATER' => 'Too many attempts. Try again later.',
-      _ =>
-        action == 'signUp'
-            ? 'Could not create the account. Check your email and password.'
-            : 'Could not sign in. Check your email and password.',
-    });
-  }
-
-  Future<http.Response> _firebase(String action, Map<String, Object> body) {
-    if (_key.isEmpty) {
-      throw const SignInFailure(
-        'Set FIREBASE_WEB_API_KEY before using email sign-in.',
-      );
-    }
-    return _client
-        .post(
-          Uri.https('identitytoolkit.googleapis.com', '/v1/accounts:$action', {
-            'key': _key,
-          }),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 15));
   }
 
   Map<String, dynamic> _body(http.Response response) {
