@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
+import '../onboarding/onboarding_screen.dart';
 import 'auth_client.dart';
 import 'native_providers.dart';
 import 'phone_sign_in_screen.dart';
@@ -26,6 +28,57 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _openAccount(SignedInAccount account) async {
     if (!mounted) return;
     _password.clear();
+    final token = account.onboardingToken;
+    if (token != null) {
+      final client = AuthClient(_http);
+      final policy = await client.onboardingPolicy();
+      if (!mounted) return;
+      final created = await Navigator.of(context).push<SignedInAccount>(
+        MaterialPageRoute(
+          builder: (routeContext) {
+            Future<void> openPolicy(Uri uri) async {
+              var opened = false;
+              try {
+                opened = await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+              } catch (_) {
+                // The platform may not have a browser available.
+              }
+              if (!opened && routeContext.mounted) {
+                ScaffoldMessenger.of(routeContext).showSnackBar(
+                  const SnackBar(content: Text('Could not open the policy.')),
+                );
+              }
+            }
+
+            return OnboardingScreen(
+              consentVersion: policy.version,
+              openTerms: () => openPolicy(policy.terms),
+              openPrivacyPolicy: () => openPolicy(policy.privacy),
+              submit: (submission) async {
+                try {
+                  final linked = await client.submitOnboarding(
+                    token,
+                    submission,
+                  );
+                  if (routeContext.mounted &&
+                      ModalRoute.of(routeContext)?.isCurrent == true) {
+                    Navigator.of(routeContext).pop(linked);
+                  }
+                  return null;
+                } on SignInFailure catch (error) {
+                  return error.message;
+                }
+              },
+            );
+          },
+        ),
+      );
+      if (!mounted || created == null) return;
+      account = created;
+    }
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => widget.onSignedIn(account)));
