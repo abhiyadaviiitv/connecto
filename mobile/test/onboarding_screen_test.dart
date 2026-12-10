@@ -1,0 +1,79 @@
+import 'package:connecto_mobile/onboarding/onboarding_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('onboarding requires a valid date and all three consents', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final submissions = <OnboardingSubmission>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(
+          consentVersion: 'connecto-consent-v1.0.0',
+          openTerms: () {},
+          openPrivacyPolicy: () {},
+          submit: (submission) async {
+            submissions.add(submission);
+            return submissions.length == 1 ? 'Try again.' : null;
+          },
+        ),
+      ),
+    );
+
+    final date = find.byType(TextFormField);
+    final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    await tester.enterText(date, '2000-02-30');
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid birth date.'), findsOneWidget);
+    expect(submissions, isEmpty);
+
+    await tester.ensureVisible(date);
+    await tester.enterText(date, '2000-02-29');
+    await tester.tap(find.text('Host applicant'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Accept all three required items to continue.'),
+      findsOneWidget,
+    );
+    expect(submissions, isEmpty);
+
+    for (var index = 0; index < 3; index++) {
+      final tile = find.byType(CheckboxListTile).at(index);
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Try again.'), findsOneWidget);
+    expect(submissions.single.toJson(), {
+      'birthDate': '2000-02-29',
+      'accountType': 'host',
+      'consent': {
+        'version': 'connecto-consent-v1.0.0',
+        'termsAccepted': true,
+        'privacyAccepted': true,
+        'processingAccepted': true,
+      },
+    });
+
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(submissions, hasLength(2));
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Submitted'))
+          .onPressed,
+      isNull,
+    );
+  });
+}

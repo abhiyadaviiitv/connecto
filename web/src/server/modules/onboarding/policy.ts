@@ -1,0 +1,61 @@
+import { z } from "zod";
+import { HttpError } from "../../shared/http-error";
+
+export const initialConsentVersion = "connecto-consent-v1.0.0";
+
+const onboardingInput = z.strictObject({
+  birthDate: z.iso.date(),
+  accountType: z.enum(["customer", "host"]),
+  consent: z.strictObject({
+    version: z.string(),
+    termsAccepted: z.literal(true),
+    privacyAccepted: z.literal(true),
+    processingAccepted: z.literal(true),
+  }),
+});
+
+export function validateOnboarding(
+  input: unknown,
+  publishedConsentVersion: string | null,
+  now = new Date(),
+) {
+  if (!publishedConsentVersion) {
+    throw new HttpError(503, "CONSENT_UNAVAILABLE", "The consent policy is unavailable");
+  }
+
+  const result = onboardingInput.safeParse(input);
+  if (!result.success) {
+    throw new HttpError(400, "INVALID_ONBOARDING", "Provide a valid birth date and all required consents");
+  }
+
+  const { birthDate, accountType, consent } = result.data;
+  if (consent.version !== publishedConsentVersion) {
+    throw new HttpError(409, "CONSENT_VERSION_CHANGED", "Review the current consent policy before continuing");
+  }
+
+  const [birthYear, birthMonth, birthDay] = birthDate.split("-").map(Number);
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  const day = now.getUTCDate();
+  const birthdayPassed = month > birthMonth || (month === birthMonth && day >= birthDay);
+  const age = year - birthYear - (birthdayPassed ? 0 : 1);
+
+  if (birthYear === 0 || age < 0) {
+    throw new HttpError(400, "INVALID_BIRTH_DATE", "Provide a valid birth date");
+  }
+  if (age < 18) {
+    throw new HttpError(403, "MINIMUM_AGE_REQUIRED", "You must be at least 18 to continue");
+  }
+
+  return {
+    birthDate: new Date(`${birthDate}T00:00:00.000Z`),
+    application: accountType === "host"
+      ? { type: "host", approvalStatus: "pending" } as const
+      : { type: "customer" } as const,
+    consent: {
+      version: publishedConsentVersion,
+      policies: ["terms_of_service", "privacy_policy", "personal_information_processing"] as const,
+      acceptedAt: now,
+    },
+  };
+}

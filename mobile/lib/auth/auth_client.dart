@@ -4,16 +4,19 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../onboarding/onboarding_screen.dart';
+
 class SignInFailure implements Exception {
   const SignInFailure(this.message);
   final String message;
 }
 
 class SignedInAccount {
-  const SignedInAccount(this.role, this.status);
+  const SignedInAccount(this.role, this.status, {this.onboardingToken});
 
   final String? role;
   final String? status;
+  final String? onboardingToken;
 }
 
 class AuthClient {
@@ -25,7 +28,7 @@ class AuthClient {
   );
   final http.Client _client;
 
-  Future<SignedInAccount> resolveIdentity(String token) async {
+  Uri _endpoint(String path) {
     final api = Uri.tryParse(_apiOrigin);
     final local =
         kDebugMode &&
@@ -37,9 +40,13 @@ class AuthClient {
         api.userInfo.isNotEmpty) {
       throw const SignInFailure('Set CONNECTO_API_ORIGIN before signing in.');
     }
+    return api.replace(path: path, query: null, fragment: null);
+  }
+
+  Future<SignedInAccount> resolveIdentity(String token) async {
     final result = await _client
         .get(
-          api.replace(path: '/api/auth/me', query: null, fragment: null),
+          _endpoint('/api/auth/me'),
           headers: {'Authorization': 'Bearer $token'},
         )
         .timeout(const Duration(seconds: 15));
@@ -56,8 +63,64 @@ class AuthClient {
     }
     final account = data['account'];
     if (account == null && data['onboardingRequired'] == true) {
-      return const SignedInAccount(null, null);
+      return SignedInAccount(null, null, onboardingToken: token);
     }
+    return _linkedAccount(account);
+  }
+
+  Future<({String version, Uri terms, Uri privacy})> onboardingPolicy() async {
+    final response = await _client
+        .get(_endpoint('/api/onboarding'))
+        .timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    final version = data['version'];
+    final terms = Uri.tryParse(
+      data['termsUrl'] is String ? data['termsUrl'] as String : '',
+    );
+    final privacy = Uri.tryParse(
+      data['privacyUrl'] is String ? data['privacyUrl'] as String : '',
+    );
+    if (response.statusCode != 200 ||
+        version is! String ||
+        terms?.scheme != 'https' ||
+        privacy?.scheme != 'https') {
+      throw const SignInFailure(
+        'Onboarding is unavailable until its policies are published.',
+      );
+    }
+    return (version: version, terms: terms!, privacy: privacy!);
+  }
+
+  Future<SignedInAccount> submitOnboarding(
+    String token,
+    OnboardingSubmission submission,
+  ) async {
+    final response = await _client
+        .post(
+          _endpoint('/api/onboarding'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(submission.toJson()),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 201) return _linkedAccount(data['account']);
+    final error = data['error'];
+    final code = error is Map<String, dynamic> ? error['code'] : null;
+    if (code == 'ACCOUNT_ALREADY_LINKED') return resolveIdentity(token);
+    throw SignInFailure(switch (code) {
+      'UNAUTHENTICATED' => 'Your sign-in expired. Go back and sign in again.',
+      'MINIMUM_AGE_REQUIRED' => 'You must be at least 18 to continue.',
+      'INVALID_BIRTH_DATE' => 'Enter a valid date of birth.',
+      'CONSENT_VERSION_CHANGED' =>
+        'The policy changed. Go back and sign in again to review it.',
+      _ => 'Could not submit onboarding. Try again.',
+    });
+  }
+
+  SignedInAccount _linkedAccount(Object? account) {
     if (account is Map<String, dynamic> &&
         account['role'] is String &&
         account['accountStatus'] is String) {

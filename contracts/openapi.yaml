@@ -47,6 +47,62 @@ paths:
           description: Missing, invalid, expired, or revoked token
         '403':
           description: Unverified contact or unavailable account
+  /onboarding:
+    get:
+      operationId: getOnboardingPolicy
+      summary: Get the published consent version and policy links
+      responses:
+        '200':
+          description: Published consent policy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, termsUrl, privacyUrl]
+                properties:
+                  version: {type: string}
+                  termsUrl: {type: string, format: uri}
+                  privacyUrl: {type: string, format: uri}
+        '503':
+          description: No published consent policy is configured
+    post:
+      operationId: submitOnboarding
+      summary: Create a Connecto account for a verified Firebase identity
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [birthDate, accountType, consent]
+              properties:
+                birthDate: {type: string, format: date}
+                accountType: {enum: [customer, host]}
+                consent:
+                  type: object
+                  additionalProperties: false
+                  required: [version, termsAccepted, privacyAccepted, processingAccepted]
+                  properties:
+                    version: {type: string}
+                    termsAccepted: {const: true}
+                    privacyAccepted: {const: true}
+                    processingAccepted: {const: true}
+      responses:
+        '201':
+          description: Linked account created, with host applicants pending
+        '400':
+          description: Invalid date or missing consent
+        '401':
+          description: Missing, invalid, expired, or revoked token
+        '403':
+          description: Unverified contact or minimum age unmet
+        '409':
+          description: Consent version changed or identity already linked
+        '503':
+          description: Onboarding configuration or service unavailable
   /sessions:
     get:
       operationId: getActiveCall

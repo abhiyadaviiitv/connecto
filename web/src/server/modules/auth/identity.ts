@@ -10,7 +10,7 @@ export type Account = {
   brandIds: string[];
 };
 
-export async function authenticate(request: Request) {
+export async function verifyFirebaseIdentity(request: Request) {
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) throw new HttpError(401, "UNAUTHENTICATED", "A bearer token is required");
   const auth = firebaseAuth();
@@ -29,7 +29,11 @@ export async function authenticate(request: Request) {
   if (!claims.email_verified && !claims.phone_number) {
     throw new HttpError(403, "VERIFICATION_REQUIRED", "Verify your email or phone before continuing");
   }
+  return claims;
+}
 
+export async function authenticate(request: Request) {
+  const claims = await verifyFirebaseIdentity(request);
   const database = getDatabase();
   const identity = await database.collection<{ userId: string }>("auth_identities")
     .findOne({ provider: "firebase", providerUid: claims.uid });

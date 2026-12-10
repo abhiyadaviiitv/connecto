@@ -4,6 +4,8 @@ The admin entry point is `/admin`. Requests without a valid staff session go to 
 
 Mobile token verification also uses `FIREBASE_PROJECT_ID` and Firebase Application Default Credentials. For local Firebase use, point `GOOGLE_APPLICATION_CREDENTIALS` to the service account file outside the repository. Mobile accounts require a verified email or phone. Connecto onboarding links the Firebase UID to a MongoDB account.
 
+To enable onboarding, publish the approved policy documents, then set `ONBOARDING_CONSENT_VERSION=connecto-consent-v1.0.0`, `ONBOARDING_TERMS_URL`, and `ONBOARDING_PRIVACY_URL` to the corresponding HTTPS policy URLs and version. Set `ONBOARDING_BRAND_ID` to an enabled MongoDB `brands.id`. Leave the consent settings empty until the policy is published. New hosts remain pending review. A customer's self-reported birth date establishes the 18+ check during registration, while `ageVerified` remains false and calling stays disabled until age verification.
+
 Run `npm run test:calls` with the local Docker MongoDB replica set running. Run `npm run test:auth` with the Firebase Auth emulator on loopback, using project `demo-connecto` and `FIREBASE_AUTH_EMULATOR_HOST` set to its address. Both tests create isolated local MongoDB databases and remove the fixtures when done.
 
 Run `npm run worker:calls` in a separate process to check overdue reservations every second. Unanswered ringing calls become `missed`; accepted calls that fail to connect before their deadline become `failed`. The worker records the transition and releases the reservation in a single transaction. `npm run worker` still runs a one-time database check.
