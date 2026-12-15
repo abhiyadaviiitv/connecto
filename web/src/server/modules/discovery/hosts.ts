@@ -1,5 +1,6 @@
 import type { Db, Document } from "mongodb";
 import { authenticate, type Account } from "../auth/identity";
+import { hostPresenceWindowMs } from "../availability/host-availability";
 import { HttpError } from "../../shared/http-error";
 
 export type HostFilters = {
@@ -77,7 +78,7 @@ function availability(now: Date, service?: HostFilters["service"]): Document[] {
     : { $or: [{ chatEnabled: true }, { audioEnabled: true }, { videoEnabled: true }] };
   return [
     { $lookup: { from: "host_availability", localField: "userId", foreignField: "hostId", as: "presence", pipeline: [
-      { $match: { online: true, lastSeenAt: { $gte: new Date(now.getTime() - 120_000) }, ...serviceEnabled } },
+      { $match: { online: true, lastSeenAt: { $gte: new Date(now.getTime() - hostPresenceWindowMs) }, ...serviceEnabled } },
       { $project: { _id: 1 } },
     ] } },
     { $match: { "presence.0": { $exists: true } } },

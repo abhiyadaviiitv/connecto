@@ -62,6 +62,23 @@ class HostRate {
   final int amountPaise;
 }
 
+class HostAvailability {
+  HostAvailability.fromJson(Map<String, dynamic> data)
+    : online = data['online'] as bool,
+      chat = data['chatEnabled'] as bool,
+      audio = data['audioEnabled'] as bool,
+      video = data['videoEnabled'] as bool,
+      canGoOnline = data['canGoOnline'] as bool,
+      status = data['status'] as String;
+
+  final bool online;
+  final bool chat;
+  final bool audio;
+  final bool video;
+  final bool canGoOnline;
+  final String status;
+}
+
 class AuthClient {
   AuthClient(this._client);
 
@@ -109,6 +126,34 @@ class AuthClient {
       return SignedInAccount(null, null, onboardingToken: token);
     }
     return _linkedAccount(account, token);
+  }
+
+  Future<HostAvailability> hostAvailability(
+    String token, {
+    Map<String, bool>? changes,
+    bool heartbeat = false,
+  }) async {
+    final endpoint = _endpoint('/api/hosts/me/availability');
+    final headers = {'Authorization': 'Bearer $token'};
+    final request = changes != null
+        ? _client.patch(
+            endpoint,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(changes),
+          )
+        : heartbeat
+        ? _client.post(endpoint, headers: headers)
+        : _client.get(endpoint, headers: headers);
+    final response = await request.timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 200) return HostAvailability.fromJson(data);
+    final error = data['error'];
+    throw SignInFailure(switch (response.statusCode) {
+      401 => 'Your sign-in expired. Go back and sign in again.',
+      403 when error is Map && error['message'] is String =>
+        error['message'] as String,
+      _ => 'Could not update host availability. Try again.',
+    });
   }
 
   Future<

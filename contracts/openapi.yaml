@@ -155,6 +155,60 @@ paths:
           description: Invalid or missing token
         '403':
           description: No eligible linked account
+  /hosts/me/availability:
+    get:
+      operationId: getHostAvailability
+      summary: Read the signed-in host's preferences and effective status
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Availability settings and status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HostAvailability'}
+        '401': {description: Invalid or missing token}
+        '403': {description: Active host with an approved profile required}
+    patch:
+      operationId: updateHostAvailability
+      summary: Change the signed-in host's online and service settings
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                online: {type: boolean}
+                chatEnabled: {type: boolean}
+                audioEnabled: {type: boolean}
+                videoEnabled: {type: boolean}
+      responses:
+        '200':
+          description: Updated availability settings and status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HostAvailability'}
+        '400': {description: Invalid settings}
+        '401': {description: Invalid or missing token}
+        '403': {description: Host approval required or age verification required for going online}
+    post:
+      operationId: refreshHostPresence
+      summary: Refresh presence if the host is already set to online and age verified
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Current availability settings and status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HostAvailability'}
+        '401': {description: Invalid or missing token}
+        '403': {description: Active host with an approved profile required}
   /hosts/discover:
     get:
       operationId: discoverHosts
@@ -442,6 +496,16 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    HostAvailability:
+      type: object
+      required: [online, chatEnabled, audioEnabled, videoEnabled, canGoOnline, status]
+      properties:
+        online: {type: boolean, description: Stored online preference}
+        chatEnabled: {type: boolean}
+        audioEnabled: {type: boolean}
+        videoEnabled: {type: boolean}
+        canGoOnline: {type: boolean}
+        status: {enum: [offline, online, available, busy]}
     DiscoveryOption:
       type: object
       required: [id, label]

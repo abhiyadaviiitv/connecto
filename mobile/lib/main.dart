@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
+import 'availability/host_dashboard.dart';
 import 'brand.dart';
 import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
@@ -158,6 +159,21 @@ class _RoleHomeState extends State<_RoleHome> {
     final customer = widget.role == PreviewRole.customer;
     final secondary = customer ? 'Recent' : 'Earnings';
     final title = customer ? 'Customer' : 'Host';
+    final token = widget.profileToken;
+    final Widget body;
+    if (!widget.isPreview && token != null && !customer) {
+      body = IndexedStack(
+        index: selected,
+        children: [
+          HostDashboard(token: token),
+          Center(child: Text(secondary)),
+        ],
+      );
+    } else if (!widget.isPreview && token != null && selected == 0) {
+      body = CustomerHome(token: token);
+    } else {
+      body = Center(child: Text(selected == 0 ? 'Home' : secondary));
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.isPreview ? '$title preview' : title),
@@ -166,13 +182,7 @@ class _RoleHomeState extends State<_RoleHome> {
             _ProfileButton(token: token, host: !customer),
         ],
       ),
-      body:
-          customer &&
-              selected == 0 &&
-              !widget.isPreview &&
-              widget.profileToken != null
-          ? CustomerHome(token: widget.profileToken!)
-          : Center(child: Text(selected == 0 ? 'Home' : secondary)),
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
         onDestinationSelected: (index) => setState(() => selected = index),
