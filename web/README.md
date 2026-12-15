@@ -1,6 +1,8 @@
 # Connecto backend
 
-The admin entry point is `/admin`. Requests without a valid staff session go to `/admin/login`. The sign-in page is a placeholder until Firebase session issuance is implemented. The authorization check uses `FIREBASE_PROJECT_ID`, Firebase Application Default Credentials, and the linked active admin record in MongoDB.
+The admin entry point is `/admin`. Requests without a valid staff session go to `/admin/login`. For local testing only, set `CONNECTO_DEV_STAFF_FIREBASE_API_KEY` to an API key from the same Firebase development project, run `next dev` with `MONGODB_DB=connecto_dev`, and open the login page over loopback (`localhost` or `127.0.0.1`). Sign in using a dedicated verified Firebase test identity linked to an active, non-dummy staff account in that database. This issues a one-hour HTTP-only staff cookie. Production staff session issuance is pending. The authorization check uses `FIREBASE_PROJECT_ID`, Firebase Application Default Credentials, and the linked active admin record in MongoDB.
+
+The staff-only host review queue is at `/admin/host-reviews`. Review an applicant's profile, then approve or reject it. Rejections require a reason. Approval activates a pending host and approves their profile. Rejection records the decision and keeps the account ineligible. Each decision records the reviewer and time in the review and audit log. Age verification remains a separate step. The queue omits private evidence and personal contact details. For a live admin test, use an existing valid `connecto_admin_session` for a linked active staff account.
 
 Mobile token verification also uses `FIREBASE_PROJECT_ID` and Firebase Application Default Credentials. For local Firebase use, point `GOOGLE_APPLICATION_CREDENTIALS` to the service account file outside the repository. Mobile accounts require a verified email or phone. Connecto onboarding links the Firebase UID to a MongoDB account.
 

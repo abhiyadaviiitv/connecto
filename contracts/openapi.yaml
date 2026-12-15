@@ -105,6 +105,152 @@ paths:
           description: Consent version changed or identity already linked
         '503':
           description: Onboarding configuration or service unavailable
+  /profiles/me:
+    get:
+      operationId: getOwnProfile
+      summary: Load the linked account profile and enabled languages
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Own profile and enabled language catalog
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: No eligible linked account
+    patch:
+      operationId: updateOwnProfile
+      summary: Edit the linked account profile
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                displayName: {type: string, minLength: 1, maxLength: 80}
+                bio: {type: string, maxLength: 500}
+                languageIds:
+                  type: array
+                  maxItems: 10
+                  uniqueItems: true
+                  items: {type: string}
+                location:
+                  type: [object, 'null']
+                  additionalProperties: false
+                  required: [state, district]
+                  properties:
+                    state: {type: string, minLength: 1, maxLength: 100}
+                    district: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '200':
+          description: Updated profile
+        '400':
+          description: Invalid profile fields
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: No eligible linked account
+  /hosts/discover:
+    get:
+      operationId: discoverHosts
+      summary: List eligible hosts for an active customer
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 1}
+      responses:
+        '200':
+          description: Up to 20 approved, active, age-verified hosts on shared enabled brands
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hosts, nextPage]
+                properties:
+                  nextPage: {type: [integer, 'null']}
+                  hosts:
+                    type: array
+                    items:
+                      type: object
+                      required: [hostId, displayName, bio, languages]
+                      properties:
+                        hostId: {type: string}
+                        displayName: {type: string}
+                        bio: {type: string}
+                        languages:
+                          type: array
+                          items: {type: string}
+                        location:
+                          type: object
+                          properties:
+                            state: {type: string}
+                            district: {type: string}
+        '400':
+          description: Invalid page number
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: Active customer account required
+  /admin/host-reviews:
+    get:
+      operationId: listHostReviews
+      summary: List host applications for active staff
+      security:
+        - adminSession: []
+      parameters:
+        - in: query
+          name: status
+          schema: {enum: [pending, approved, rejected], default: pending}
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 1}
+      responses:
+        '200':
+          description: Application summaries and hasNextPage
+        '400':
+          description: Invalid status or page
+        '403':
+          description: Active staff session required
+    patch:
+      operationId: decideHostReview
+      summary: Approve or reject a pending host application
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reviewId, decision]
+              properties:
+                reviewId: {type: string, maxLength: 128}
+                decision: {enum: [approved, rejected]}
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Required when rejecting
+      responses:
+        '200':
+          description: Recorded decision, reviewer and timestamp
+        '400':
+          description: Invalid decision or missing rejection reason
+        '403':
+          description: Active staff session required
+        '404':
+          description: Host application does not exist
+        '409':
+          description: Application is no longer pending or needs a host profile before approval
+        '415':
+          description: Request must be JSON
   /sessions:
     get:
       operationId: getActiveCall
@@ -224,6 +370,10 @@ paths:
           description: RTC authorization or a backend dependency is unavailable
 components:
   securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: connecto_admin_session
     firebaseBearer:
       type: http
       scheme: bearer
