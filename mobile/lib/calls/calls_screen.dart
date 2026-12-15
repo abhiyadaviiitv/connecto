@@ -56,19 +56,15 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _heartbeat() async {
     final state = WidgetsBinding.instance.lifecycleState;
-    if (_sendingPresence ||
-        (state != null && state != AppLifecycleState.resumed))
-      return;
+    if (_sendingPresence || (state != null && state != AppLifecycleState.resumed)) return;
     _sendingPresence = true;
     try {
       await _client.refreshHostPresence();
-      if (mounted && _presenceError != null)
-        setState(() => _presenceError = null);
+      if (mounted && _presenceError != null) setState(() => _presenceError = null);
     } on CallFailure catch (error) {
       if (mounted) setState(() => _presenceError = error.message);
     } catch (_) {
-      if (mounted)
-        setState(() => _presenceError = 'Could not refresh host availability.');
+      if (mounted) setState(() => _presenceError = 'Could not refresh host availability.');
     } finally {
       _sendingPresence = false;
     }
@@ -120,7 +116,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _create() => _run(() async {
+  Future<void> _create(String service) => _run(() async {
     final host = _host.text.trim();
     final rate = int.tryParse(_rate.text.trim());
     if (host.isEmpty ||
@@ -134,7 +130,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
     _call = await _client.create(
       hostId: host,
       brandId: widget.account.brandIds.first,
-      service: 'audio',
+      service: service,
       rateVersion: rate,
       key: key,
     );
@@ -191,9 +187,14 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: _busy ? null : _create,
+              onPressed: _busy ? null : () => _create('audio'),
               child: const Text('Request audio call'),
             ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _create('video'),
+                child: const Text('Request video call'),
+              ),
           ],
           if (ringing && _isHost) ...[
             FilledButton(
@@ -212,7 +213,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
             ),
           if (accepted) ...[
             FilledButton(
-              onPressed: _busy || call?.service != 'audio' ? null : _join,
+              onPressed: _busy ? null : _join,
               child: const Text('Join call'),
             ),
             OutlinedButton(

@@ -1,3 +1,8 @@
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -6,6 +11,52 @@ plugins {
 
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
+}
+
+
+abstract class PrepareMaskModel : DefaultTask() {
+    @get:Input
+    abstract val modelUrl: Property<String>
+
+    @get:Input
+    abstract val sha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun downloadModel() {
+        val folder = outputDirectory.get().asFile.toPath()
+        Files.createDirectories(folder)
+        val download = Files.createTempFile(folder, "mask-model-", ".part")
+        try {
+            val connection = URI(modelUrl.get()).toURL().openConnection().apply {
+                connectTimeout = 15_000
+                readTimeout = 60_000
+            }
+            connection.getInputStream().use { input ->
+                Files.copy(input, download, StandardCopyOption.REPLACE_EXISTING)
+            }
+            val checksum = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(download))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(checksum == sha256.get()) { "The downloaded MediaPipe model has an unexpected checksum." }
+            Files.move(download, folder.resolve("selfie_multiclass.tflite"), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(download)
+        }
+    }
+}
+
+val prepareMaskModel by tasks.registering(PrepareMaskModel::class) {
+    modelUrl.set("https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite")
+    sha256.set("c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0")
+    outputDirectory.set(layout.buildDirectory.dir("generated/maskAssets"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareMaskModel, PrepareMaskModel::outputDirectory)
+    }
 }
 
 android {
@@ -46,6 +97,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation("com.google.mediapipe:tasks-vision:0.10.32")
 }
 
 flutter {
