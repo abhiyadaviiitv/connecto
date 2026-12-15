@@ -12,11 +12,17 @@ class SignInFailure implements Exception {
 }
 
 class SignedInAccount {
-  const SignedInAccount(this.role, this.status, {this.onboardingToken});
+  const SignedInAccount(
+    this.role,
+    this.status, {
+    this.onboardingToken,
+    this.profileToken,
+  });
 
   final String? role;
   final String? status;
   final String? onboardingToken;
+  final String? profileToken;
 }
 
 class AuthClient {
@@ -65,7 +71,7 @@ class AuthClient {
     if (account == null && data['onboardingRequired'] == true) {
       return SignedInAccount(null, null, onboardingToken: token);
     }
-    return _linkedAccount(account);
+    return _linkedAccount(account, token);
   }
 
   Future<({String version, Uri terms, Uri privacy})> onboardingPolicy() async {
@@ -106,7 +112,8 @@ class AuthClient {
         )
         .timeout(const Duration(seconds: 15));
     final data = _body(response);
-    if (response.statusCode == 201) return _linkedAccount(data['account']);
+    if (response.statusCode == 201)
+      return _linkedAccount(data['account'], token);
     final error = data['error'];
     final code = error is Map<String, dynamic> ? error['code'] : null;
     if (code == 'ACCOUNT_ALREADY_LINKED') return resolveIdentity(token);
@@ -120,13 +127,43 @@ class AuthClient {
     });
   }
 
-  SignedInAccount _linkedAccount(Object? account) {
+  Future<Map<String, dynamic>> profile(
+    String token, {
+    Map<String, Object?>? changes,
+  }) async {
+    final endpoint = _endpoint('/api/profiles/me');
+    final headers = {'Authorization': 'Bearer $token'};
+    final request = changes == null
+        ? _client.get(endpoint, headers: headers)
+        : _client.patch(
+            endpoint,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(changes),
+          );
+    final response = await request.timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 200 && data['displayName'] is String)
+      return data;
+    final error = data['error'];
+    throw SignInFailure(switch (response.statusCode) {
+      401 => 'Your sign-in expired. Go back and sign in again.',
+      400 when error is Map && error['message'] is String =>
+        error['message'] as String,
+      _ =>
+        'Could not ${changes == null ? 'load' : 'save'} your profile. Try again.',
+    });
+  }
+
+  SignedInAccount _linkedAccount(Object? account, String token) {
     if (account is Map<String, dynamic> &&
         account['role'] is String &&
         account['accountStatus'] is String) {
       return SignedInAccount(
         account['role'] as String,
         account['accountStatus'] as String,
+        profileToken: account['role'] == 'customer' || account['role'] == 'host'
+            ? token
+            : null,
       );
     }
     throw const SignInFailure('Connecto returned an invalid account response.');

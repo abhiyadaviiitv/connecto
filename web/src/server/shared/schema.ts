@@ -15,6 +15,7 @@ function entity(required: Document, optional: Document = {}, indexes: IndexDescr
   return collection({ id: s, createdAt: d, ...required }, { updatedAt: d, ...optional }, [u({ id: 1 }), ...indexes]);
 }
 const snapshot = collection({ amountPaise: p, currency, unit, rateVersion: p, hostShareBps: bps, billingIncrementSeconds: p }, {}, []).validator.$jsonSchema;
+const profileLocation = collection({ state: s, district: s }, {}, []).validator.$jsonSchema;
 
 // Application IDs are strings independent of MongoDB _id and future authentication IDs.
 export const schema = {
@@ -22,8 +23,8 @@ export const schema = {
   users: entity({ role: e("customer", "host", "admin"), displayName: s, accountStatus: e("active", "pending", "suspended", "deleted"), ageVerified: b, isDummy: b, brandIds: a }, { email: s, phone: s, avatarUrl: s, locale: s, birthDate: d }, [i({ role: 1, accountStatus: 1 }), i({ brandIds: 1 })]),
   auth_identities: entity({ userId: s, provider: s, providerUid: s }, {}, [u({ provider: 1, providerUid: 1 }), i({ userId: 1 })]),
   consents: entity({ userId: s, policy: s, version: s, acceptedAt: d }, {}, [u({ userId: 1, policy: 1, version: 1 })]),
-  customer_profiles: entity({ userId: s, languageIds: a }, { bio: s }, [u({ userId: 1 })]),
-  host_profiles: entity({ userId: s, bio: s, languageIds: a, categoryIds: a, approvalStatus: approval, ratingCount: n, ratingSum: n, featured: b }, { avatarUrl: s, galleryMediaIds: a }, [u({ userId: 1 }), i({ approvalStatus: 1, featured: -1 }), i({ languageIds: 1 }), i({ categoryIds: 1 })]),
+  customer_profiles: entity({ userId: s, languageIds: a }, { bio: s, location: profileLocation }, [u({ userId: 1 })]),
+  host_profiles: entity({ userId: s, bio: s, languageIds: a, categoryIds: a, approvalStatus: approval, ratingCount: n, ratingSum: n, featured: b }, { avatarUrl: s, galleryMediaIds: a, location: profileLocation }, [u({ userId: 1 }), i({ approvalStatus: 1, featured: -1 }), i({ languageIds: 1 }), i({ categoryIds: 1 })]),
   verification_reviews: entity({ userId: s, status: approval, kind: e("age", "identity", "host"), evidenceMediaIds: a }, { reviewerId: s, reviewedAt: d, reason: s }, [i({ status: 1, createdAt: 1 }), i({ userId: 1 })]),
   languages: entity({ code: s, label: s, enabled: b }, {}, [u({ code: 1 })]),
   categories: entity({ slug: s, label: s, enabled: b }, {}, [u({ slug: 1 })]),

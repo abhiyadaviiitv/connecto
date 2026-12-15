@@ -18,8 +18,8 @@ MongoDB, one logical database with three branded mobile builds. The authoritativ
 | users | Customer, host or admin account, adult check, brand memberships |
 | auth_identities | Verified external identity mapped to user (empty initially) |
 | consents | User policy/version acceptance |
-| customer_profiles | Customer language preferences |
-| host_profiles | Host bio, categories, languages, approval and rating aggregates |
+| customer_profiles | Customer language preferences, optional bio, and optional state/district |
+| host_profiles | Host bio, categories, languages, optional state/district, approval and rating aggregates |
 | verification_reviews | Verification decisions and private evidence references |
 | languages | Supported language catalog |
 | categories | Discovery interests/categories |

@@ -105,6 +105,56 @@ paths:
           description: Consent version changed or identity already linked
         '503':
           description: Onboarding configuration or service unavailable
+  /profiles/me:
+    get:
+      operationId: getOwnProfile
+      summary: Load the linked account profile and enabled languages
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Own profile and enabled language catalog
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: No eligible linked account
+    patch:
+      operationId: updateOwnProfile
+      summary: Edit the linked account profile
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                displayName: {type: string, minLength: 1, maxLength: 80}
+                bio: {type: string, maxLength: 500}
+                languageIds:
+                  type: array
+                  maxItems: 10
+                  uniqueItems: true
+                  items: {type: string}
+                location:
+                  type: [object, 'null']
+                  additionalProperties: false
+                  required: [state, district]
+                  properties:
+                    state: {type: string, minLength: 1, maxLength: 100}
+                    district: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '200':
+          description: Updated profile
+        '400':
+          description: Invalid profile fields
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: No eligible linked account
   /sessions:
     get:
       operationId: getActiveCall

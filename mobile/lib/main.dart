@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
 import 'brand.dart';
+import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
@@ -65,12 +66,21 @@ class ConnectoApp extends StatelessWidget {
 }
 
 Widget _signedInHome(SignedInAccount account) {
+  final profileToken = account.profileToken;
   if (account.status == 'active') {
     if (account.role == 'customer') {
-      return const _RoleHome(role: PreviewRole.customer, isPreview: false);
+      return _RoleHome(
+        role: PreviewRole.customer,
+        isPreview: false,
+        profileToken: profileToken,
+      );
     }
     if (account.role == 'host') {
-      return const _RoleHome(role: PreviewRole.host, isPreview: false);
+      return _RoleHome(
+        role: PreviewRole.host,
+        isPreview: false,
+        profileToken: profileToken,
+      );
     }
   }
   final message = switch (account.role) {
@@ -79,8 +89,32 @@ Widget _signedInHome(SignedInAccount account) {
     _ => 'Your Connecto account is pending approval.',
   };
   return Scaffold(
-    appBar: AppBar(title: const Text('Connecto account')),
+    appBar: AppBar(
+      title: const Text('Connecto account'),
+      actions: [
+        if (account.role == 'host' && profileToken != null)
+          _ProfileButton(token: profileToken, host: true),
+      ],
+    ),
     body: Padding(padding: const EdgeInsets.all(24), child: Text(message)),
+  );
+}
+
+class _ProfileButton extends StatelessWidget {
+  const _ProfileButton({required this.token, required this.host});
+
+  final String token;
+  final bool host;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Edit profile',
+    icon: const Icon(Icons.person_outline),
+    onPressed: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(token: token, host: host),
+      ),
+    ),
   );
 }
 
@@ -101,10 +135,15 @@ class _RolePreviewButton extends StatelessWidget {
 }
 
 class _RoleHome extends StatefulWidget {
-  const _RoleHome({required this.role, this.isPreview = true});
+  const _RoleHome({
+    required this.role,
+    this.isPreview = true,
+    this.profileToken,
+  });
 
   final PreviewRole role;
   final bool isPreview;
+  final String? profileToken;
 
   @override
   State<_RoleHome> createState() => _RoleHomeState();
@@ -119,7 +158,13 @@ class _RoleHomeState extends State<_RoleHome> {
     final secondary = customer ? 'Recent' : 'Earnings';
     final title = customer ? 'Customer' : 'Host';
     return Scaffold(
-      appBar: AppBar(title: Text(widget.isPreview ? '$title preview' : title)),
+      appBar: AppBar(
+        title: Text(widget.isPreview ? '$title preview' : title),
+        actions: [
+          if (widget.profileToken case final token?)
+            _ProfileButton(token: token, host: !customer),
+        ],
+      ),
       body: Center(child: Text(selected == 0 ? 'Home' : secondary)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
