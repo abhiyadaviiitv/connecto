@@ -16,6 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test:calls": "tsx --test tests/calls.integration.ts",
     "test:chat": "tsx --test tests/chat-token.test.ts",
+    "test:chat:integration": "tsx --test tests/chat-messages.integration.ts",
+    "test:wallet": "tsx --test tests/wallet.integration.ts",
     "test:auth": "tsx --test tests/auth-emulator.integration.ts",
     "db:setup": "tsx scripts/setup-db.ts",
     "db:seed": "tsx scripts/seed-db.ts",
@@ -31,6 +33,7 @@
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "server-only": "0.0.1",
+    "sharp": "0.35.6",
     "tsx": "4.23.15",
     "zod": "4.6.7"
   },

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -14,16 +16,18 @@ class ChatConversation {
   final String peerDisplayName;
 }
 
-class ChatCredentials {
-  ChatCredentials.fromJson(Map<String, dynamic> json)
-    : appId = json['appId'] as String,
-      userId = json['userId'] as String,
-      peerUserId = json['peerUserId'] as String,
-      token = json['token'] as String,
-      expiresAt = DateTime.parse(json['expiresAt'] as String);
+class ThreadMessage {
+  ThreadMessage.fromJson(Map<String, dynamic> json)
+    : id = json['id'] as String,
+      sequence = json['sequence'] as int,
+      mine = json['mine'] as bool,
+      text = json['text'] as String?,
+      clientMessageId = json['clientMessageId'] as String?;
 
-  final String appId, userId, peerUserId, token;
-  final DateTime expiresAt;
+  final String id;
+  final int sequence;
+  final bool mine;
+  final String? text, clientMessageId;
 }
 
 class ChatApi {
@@ -46,33 +50,51 @@ class ChatApi {
         }),
       );
 
-  Future<ChatCredentials> credentials(
-    String conversationId,
-  ) async => ChatCredentials.fromJson(
-    await _request(
-      'POST',
-      '/api/conversations/${Uri.encodeComponent(conversationId)}/agora-token',
-    ),
-  );
+  String _thread(String id) => '/api/conversations/${Uri.encodeComponent(id)}';
+
+  Future<({List<ThreadMessage> messages, bool ended, int? nextBefore})>
+  messages(String id, {int? before}) async {
+    final data = await _request(
+      'GET',
+      '${_thread(id)}/messages',
+      null,
+      before == null ? null : {'before': '$before'},
+    );
+    return (
+      messages: (data['messages'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(ThreadMessage.fromJson)
+          .toList(),
+      ended: data['endedAt'] != null,
+      nextBefore: data['nextBefore'] as int?,
+    );
+  }
+
+  Future<ThreadMessage> send(String id, Map<String, String> body) async =>
+      ThreadMessage.fromJson(
+        await _request('POST', '${_thread(id)}/messages', body),
+      );
+
+  Future<void> end(String id) async {
+    await _request('PATCH', _thread(id), {'action': 'end'});
+  }
+
+  Future<Uint8List> image(String id, String messageId) async {
+    final response = await _response('GET', '${_thread(id)}/messages', null, {
+      'image': messageId,
+    });
+    if (response.statusCode != 200)
+      throw const SignInFailure('Could not load the image.');
+    return response.bodyBytes;
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,
     String path, [
     Map<String, String>? body,
+    Map<String, String>? query,
   ]) async {
-    final auth = await NativeProviders.auth();
-    final token = await auth.currentUser?.getIdToken();
-    if (token == null) throw const SignInFailure('Sign in again to use chat.');
-    final request = http.Request(method, AuthClient.endpoint(path));
-    request.headers['Authorization'] = 'Bearer $token';
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
-    }
-    final response = await _http
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 15));
+    final response = await _response(method, path, body, query);
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 200 && response.statusCode < 300) return data;
     final error = data['error'];
@@ -81,5 +103,37 @@ class ChatApi {
           ? error['message'] as String
           : 'The chat request failed.',
     );
+  }
+
+  Future<http.Response> _response(
+    String method,
+    String path,
+    Map<String, String>? body,
+    Map<String, String>? query,
+  ) async {
+    final auth = await NativeProviders.auth();
+    final token = await auth.currentUser?.getIdToken();
+    if (token == null) throw const SignInFailure('Sign in again to use chat.');
+    final request = http.Request(
+      method,
+      AuthClient.endpoint(path).replace(queryParameters: query),
+    );
+    request.headers['Authorization'] = 'Bearer $token';
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    try {
+      return await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(Duration(seconds: method == 'POST' ? 55 : 35));
+    } on TimeoutException {
+      throw SignInFailure(
+        method == 'POST'
+            ? 'The send is taking too long. Retry to check the same message.'
+            : 'The chat server is taking too long. Try again.',
+      );
+    }
   }
 }

@@ -12,6 +12,8 @@ type Conversation = {
   customerId: string;
   hostId: string;
   createdAt: Date;
+  endedAt?: Date;
+  endedBy?: string;
 };
 
 const unavailable = () => new HttpError(404, "CONVERSATION_NOT_FOUND", "Conversation unavailable");
@@ -39,8 +41,8 @@ function profileName(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : "Connecto member";
 }
 
-function summarize({ id, brandId, customerId, hostId, createdAt }: Conversation) {
-  return { id, brandId, customerId, hostId, createdAt };
+function summarize({ id, brandId, customerId, hostId, createdAt, endedAt, endedBy }: Conversation) {
+  return { id, brandId, customerId, hostId, createdAt, endedAt, endedBy };
 }
 
 export async function openConversation(db: Db, actor: Account, request: z.infer<typeof conversationRequest>) {
@@ -90,4 +92,26 @@ export async function listConversations(db: Db, actor: Account) {
     const name = profile?.brandIds?.includes(row.brandId) ? profile.displayName : undefined;
     return { ...summarize(row), peerDisplayName: profileName(name) };
   });
+}
+
+export async function getActiveConversation(db: Db, actor: Account, id: string) {
+  const conversation = await getConversation(db, actor, id);
+  if (conversation.endedAt) {
+    throw new HttpError(409, "CONVERSATION_ENDED", "This conversation has ended");
+  }
+  return conversation;
+}
+
+export async function endConversation(db: Db, actor: Account, id: string) {
+  const conversation = await getConversation(db, actor, id);
+  if (conversation.endedAt) return conversation;
+
+  const conversations = db.collection<Conversation>("conversations");
+  const ended = await conversations.findOneAndUpdate(
+    { id, brandId: conversation.brandId, customerId: conversation.customerId,
+      hostId: conversation.hostId, endedAt: { $exists: false } },
+    { $set: { endedAt: new Date(), endedBy: actor.id } },
+    { returnDocument: "after" },
+  );
+  return ended ? summarize(ended) : getConversation(db, actor, id);
 }

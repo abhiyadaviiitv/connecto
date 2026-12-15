@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:agora_chat_sdk/agora_chat_sdk.dart' hide ChatConversation;
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -154,235 +157,273 @@ class ChatThread extends StatefulWidget {
 }
 
 class _ChatThreadState extends State<ChatThread> {
-  static Future<void> _previousSession = Future.value();
-  final _sdk = ChatClient.getInstance;
   final _draft = TextEditingController();
-  final _messages = <String, ChatMessage>{};
-  final _sessionEnded = Completer<void>();
-  late final _handlerId = 'connecto-chat-${identityHashCode(this)}';
-  late final Future<void> _session;
-  ChatCredentials? _credentials;
-  Timer? _renewal;
+  final _messages = <int, ThreadMessage>{};
+  final _images = <String, Future<Uint8List>>{};
+  late final Timer _poll;
+  int? _before;
+  bool _started = false;
+  bool _ended = false;
+  bool _loading = false;
+  bool _busy = false;
   String? _error;
-  String? _cursor;
-  bool _starting = true;
-  bool _ready = false;
-  bool _loadingHistory = false;
-  bool _sending = false;
-  String? _pendingMessage;
+  Map<String, String>? _pending;
 
   @override
   void initState() {
     super.initState();
-    _session = _previousSession.then((_) => _runConnection());
-    _previousSession = _session;
+    unawaited(_load());
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!_busy) unawaited(_load());
+    });
   }
 
-  Future<void> _runConnection() async {
-    if (!mounted) return;
+  Future<void> _load({bool older = false}) async {
+    if (_loading || (_ended && !older) || (older && _before == null)) return;
+    _loading = true;
     try {
-      await _connect();
-      await _sessionEnded.future;
-    } finally {
-      _sdk.chatManager.removeEventHandler(_handlerId);
-      _sdk.chatManager.removeMessageEvent(_handlerId);
-      try {
-        if (_credentials != null) await _sdk.logout();
-      } catch (_) {
-        // The next connection checks and clears any remaining SDK login.
-      }
-    }
-  }
-
-  Future<void> _connect() async {
-    try {
-      final credentials = await widget.api.credentials(widget.conversation.id);
-      if (!mounted) return;
-      _credentials = credentials;
-      await _sdk.init(
-        ChatOptions.withAppId(credentials.appId, autoLogin: false),
+      final page = await widget.api.messages(
+        widget.conversation.id,
+        before: older ? _before : null,
       );
-      await _sdk.startCallback();
-      if (await _sdk.isLoginBefore()) await _sdk.logout();
-      if (!mounted) return;
-      _sdk.chatManager.addEventHandler(
-        _handlerId,
-        ChatEventHandler(onMessagesReceived: _mergeMessages),
-      );
-      _sdk.chatManager.addMessageEvent(
-        _handlerId,
-        ChatMessageEvent(
-          onSuccess: (id, message) {
-            if (!mounted || id != _pendingMessage) return;
-            _mergeMessages([message]);
-            _draft.clear();
-            _finishSend();
-          },
-          onError: (id, message, error) {
-            if (mounted && id == _pendingMessage) {
-              _finishSend('Message could not be sent.');
-            }
-          },
-        ),
-      );
-      await _sdk.loginWithToken(credentials.userId, credentials.token);
-      if (!mounted) return;
-      _scheduleRenewal(credentials);
-      setState(() {
-        _ready = true;
-        _error = null;
-      });
-      await _history();
-    } on SignInFailure catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error =
-              'Could not connect to chat. Reopen this conversation to retry.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _starting = false);
-    }
-  }
-
-  void _scheduleRenewal(ChatCredentials credentials) {
-    _renewal?.cancel();
-    _renewal = Timer(
-      credentials.expiresAt.difference(DateTime.now()) -
-          const Duration(seconds: 45),
-      _renew,
-    );
-  }
-
-  Future<void> _renew() async {
-    if (!mounted) return;
-    try {
-      final credentials = await widget.api.credentials(widget.conversation.id);
-      if (!mounted) return;
-      await _sdk.renewAgoraToken(credentials.token);
-      if (mounted) _scheduleRenewal(credentials);
-    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _ready = false;
-        _error =
-            'Chat connection expired. Reopen this conversation to reconnect.';
-      });
-      _sessionEnded.complete();
-    }
-  }
-
-  void _mergeMessages(List<ChatMessage> messages) {
-    if (!mounted) return;
-    final credentials = _credentials!;
-    setState(() {
-      for (final message in messages) {
-        final fromPeer =
-            message.from == credentials.peerUserId &&
-            message.to == credentials.userId;
-        final toPeer =
-            message.from == credentials.userId &&
-            message.to == credentials.peerUserId;
-        if ((fromPeer || toPeer) && message.body is ChatTextMessageBody) {
-          _messages[message.msgId] = message;
+        if (older || !_started) _before = page.nextBefore;
+        _started = true;
+        _ended = _ended || page.ended;
+        for (final message in page.messages) {
+          _messages[message.sequence] = message;
         }
-      }
-    });
-  }
-
-  Future<void> _history({bool older = false}) async {
-    if (_loadingHistory) return;
-    setState(() => _loadingHistory = true);
-    try {
-      final page = await _sdk.chatManager.fetchHistoryMessagesByOption(
-        _credentials!.peerUserId,
-        ChatConversationType.Chat,
-        cursor: older ? _cursor : null,
-      );
+        final pending = _pending;
+        if (pending != null &&
+            page.messages.any(
+              (message) =>
+                  message.mine &&
+                  message.clientMessageId == pending['clientMessageId'],
+            )) {
+          _confirmSend(pending);
+        }
+        if (_error == 'Could not refresh the conversation.') _error = null;
+      });
+    } catch (error) {
       if (!mounted) return;
-      _cursor = page.cursor;
-      _mergeMessages(page.data);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Could not load message history.');
+      setState(
+        () => _error = error is SignInFailure
+            ? error.message
+            : 'Could not refresh the conversation.',
+      );
     } finally {
-      if (mounted) setState(() => _loadingHistory = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _finishSend([String? error]) {
-    setState(() {
-      _pendingMessage = null;
-      _sending = false;
-      _error = error;
-    });
+  String _newMessageId() {
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
-  Future<void> _send() async {
-    final text = _draft.text.trim();
-    if (!_ready || _sending || text.isEmpty) return;
+  Future<void> _send(Map<String, String> content) async {
+    if (_busy || _ended) return;
+    final pending = _pending ??= {
+      ...content,
+      'clientMessageId': _newMessageId(),
+    };
     setState(() {
-      _sending = true;
+      _busy = true;
       _error = null;
     });
     try {
-      final message = ChatMessage.createTxtSendMessage(
-        targetId: _credentials!.peerUserId,
-        content: text,
+      final message = await widget.api.send(widget.conversation.id, pending);
+      if (!mounted) return;
+      setState(() {
+        _messages[message.sequence] = message;
+        _confirmSend(pending);
+      });
+    } catch (error) {
+      if (mounted && identical(_pending, pending))
+        setState(
+          () => _error = error is SignInFailure
+              ? error.message
+              : 'Could not confirm the send. Retry the same message.',
+        );
+      unawaited(_load());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _confirmSend(Map<String, String> pending) {
+    if (!identical(_pending, pending)) return;
+    if (pending['type'] == 'text') _draft.clear();
+    _pending = null;
+    _error = null;
+  }
+
+  Future<void> _pickImage() async {
+    if (_busy || _ended || _pending != null) return;
+    setState(() => _busy = true);
+    Uint8List? bytes;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+        requestFullMetadata: false,
       );
-      _pendingMessage = message.msgId;
-      await _sdk.chatManager.sendMessage(message);
-    } catch (_) {
-      if (mounted) _finishSend('Message could not be sent.');
+      if (picked == null || !mounted) return;
+      if (await picked.length() > 2 * 1024 * 1024) {
+        throw const SignInFailure('Choose an image smaller than 2 MB.');
+      }
+      bytes = await picked.readAsBytes();
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _error = error is SignInFailure
+              ? error.message
+              : 'Could not open the image.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted && bytes != null)
+      await _send({'type': 'image', 'image': base64Encode(bytes)});
+  }
+
+  Future<void> _end() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('End this chat?'),
+        content: const Text(
+          'Both people can still read this conversation. Sending will be disabled.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Keep chatting'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('End chat'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy || _ended) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.end(widget.conversation.id);
+      if (mounted) setState(() => _ended = true);
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _error = error is SignInFailure
+              ? error.message
+              : 'Could not end chat.',
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        unawaited(_load());
+      }
     }
   }
 
   @override
   void dispose() {
-    _renewal?.cancel();
-    if (!_sessionEnded.isCompleted) _sessionEnded.complete();
+    _poll.cancel();
     _draft.dispose();
     super.dispose();
+  }
+
+  Widget _image(ThreadMessage message) {
+    final image = _images[message.id];
+    if (image == null) {
+      return TextButton.icon(
+        icon: const Icon(Icons.image_outlined),
+        label: const Text('Show image'),
+        onPressed: () => setState(
+          () => _images[message.id] = widget.api.image(
+            widget.conversation.id,
+            message.id,
+          ),
+        ),
+      );
+    }
+    return FutureBuilder(
+      future: image,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return TextButton(
+            onPressed: () => setState(() => _images.remove(message.id)),
+            child: const Text('Image unavailable. Retry'),
+          );
+        }
+        if (!snapshot.hasData) return const CircularProgressIndicator();
+        return Image.memory(
+          snapshot.data!,
+          fit: BoxFit.contain,
+          semanticLabel: 'Chat image',
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final messages = _messages.values.toList()
-      ..sort((a, b) => b.serverTime.compareTo(a.serverTime));
-    final showOlder = _cursor?.isNotEmpty ?? false;
+      ..sort((a, b) => b.sequence.compareTo(a.sequence));
+    final canSend = _started && !_busy && !_ended && _pending == null;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.peerLabel)),
+      appBar: AppBar(
+        title: Text(widget.peerLabel),
+        actions: [
+          IconButton(
+            onPressed: _started && !_busy && !_ended ? _end : null,
+            tooltip: 'End chat',
+            icon: const Icon(Icons.stop_circle_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            if (_starting || _loadingHistory) const LinearProgressIndicator(),
-            if (_error != null)
+            if (_loading && !_started) const LinearProgressIndicator(),
+            if (_error case final error?)
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(_error!, style: TextStyle(color: colors.error)),
+                child: Text(error, style: TextStyle(color: colors.error)),
               ),
             Expanded(
-              child: messages.isEmpty && _ready && !_loadingHistory
+              child: messages.isEmpty && _started
                   ? const Center(child: Text('No messages yet.'))
                   : ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.all(16),
-                      itemCount: messages.length + (showOlder ? 1 : 0),
+                      itemCount: messages.length + (_before == null ? 0 : 1),
                       itemBuilder: (context, index) {
                         if (index == messages.length) {
                           return TextButton(
-                            onPressed: _loadingHistory || !_ready
+                            onPressed: _loading
                                 ? null
-                                : () => _history(older: true),
+                                : () => _load(older: true),
                             child: const Text('Load earlier messages'),
                           );
                         }
                         final message = messages[index];
-                        final mine = message.from == _credentials?.userId;
                         return Align(
-                          alignment: mine
+                          alignment: message.mine
                               ? Alignment.centerRight
                               : Alignment.centerLeft,
                           child: Container(
@@ -392,50 +433,85 @@ class _ChatThreadState extends State<ChatThread> {
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: mine
+                              color: message.mine
                                   ? colors.primaryContainer
                                   : colors.surfaceContainerHigh,
                               borderRadius: BorderRadius.circular(16),
                             ),
-                            child: Text(
-                              (message.body as ChatTextMessageBody).content,
-                              style: TextStyle(
-                                color: mine
-                                    ? colors.onPrimaryContainer
-                                    : colors.onSurface,
-                              ),
-                            ),
+                            child: message.text == null
+                                ? _image(message)
+                                : Text(message.text!),
                           ),
                         );
                       },
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-              child: Row(
+            if (_ended)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Chat ended'),
+              )
+            else if (_pending != null && _busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Sending…'),
+              )
+            else if (_pending != null)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _draft,
-                      enabled: _ready && !_sending,
-                      maxLength: 1000,
-                      maxLines: 3,
-                      minLines: 1,
-                      decoration: const InputDecoration(
-                        labelText: 'Message',
-                        counterText: '',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _send(_pending!),
+                    child: const Text('Retry message'),
                   ),
-                  IconButton(
-                    onPressed: _ready && !_sending ? _send : null,
-                    tooltip: 'Send message',
-                    icon: const Icon(Icons.send),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() => _pending = null),
+                    child: const Text('Dismiss'),
                   ),
                 ],
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: canSend ? _pickImage : null,
+                      tooltip: 'Attach image',
+                      icon: const Icon(Icons.attach_file),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _draft,
+                        enabled: canSend,
+                        maxLength: 1000,
+                        maxLines: 3,
+                        minLines: 1,
+                        decoration: const InputDecoration(
+                          labelText: 'Message',
+                          counterText: '',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: canSend
+                          ? () {
+                              final text = _draft.text.trim();
+                              if (text.isNotEmpty)
+                                unawaited(
+                                  _send({'type': 'text', 'text': text}),
+                                );
+                            }
+                          : null,
+                      tooltip: 'Send message',
+                      icon: const Icon(Icons.send),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

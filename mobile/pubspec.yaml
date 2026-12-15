@@ -8,7 +8,6 @@ environment:
   flutter: '>=3.44.0'
 
 dependencies:
-  agora_chat_sdk: 1.4.0+1
   agora_rtc_engine: 6.6.4
   firebase_auth: ^7.1.0
   firebase_core: ^5.2.0
@@ -22,6 +21,7 @@ dependencies:
   http: ^1.6.0
   permission_handler: 12.0.3
   url_launcher: ^6.3.3
+  image_picker: ^1.2.4
 
 flutter:
   uses-material-design: true

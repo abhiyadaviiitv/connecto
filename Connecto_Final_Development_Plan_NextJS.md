@@ -550,6 +550,12 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [x] **Day 13 wallet backend.** Added the authenticated customer balance endpoint and transactional INR ledger. Isolated MongoDB tests passed for retries, concurrent debits, existing balances, and amount limits.
+
+- [x] **Day 12 server-owned chat.** Implemented private text and image sharing, participant checks, retry deduplication, history pagination, and idempotent chat closure. The MongoDB integration test verified text and image access, replay, and read-only history after closure.
+- [x] **Day 12 Android acceptance.** Abhijeet confirmed two-way image sharing and completion of the Day 12 device checks.
+- [ ] **Day 12 release follow-up.** Day 12 displays new messages persisted in MongoDB. Older Agora Chat messages have not been imported. Release access and iOS verification remain pending.
+
 - [x] **Day 11 Android chat.** Combined Arjun’s host discovery and availability changes with the Agora text chat screen. Verified chat on the development build and profile-name lookup in Atlas. The same Connecto account reuses its Agora identity within a brand.
 - [ ] **Day 11 follow-up.** Verify Android two-way delivery, reopened history and token renewal with an independently onboarded customer. Verify conversation restrictions before release and repeat on iOS when available.
 

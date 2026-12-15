@@ -485,6 +485,32 @@ paths:
           description: Call is outside the accepted connection window
         '503':
           description: RTC authorization or a backend dependency is unavailable
+  /wallet/balance:
+    get:
+      operationId: getWalletBalance
+      summary: Read the signed-in customer's INR wallet balance
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Paid, promotional, and total balances in integer paise. A customer without a wallet has a zero balance.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [currency, paidPaise, promoPaise, totalPaise]
+                properties:
+                  currency: {const: INR}
+                  paidPaise: {type: integer, minimum: 0, maximum: 9007199254740991}
+                  promoPaise: {type: integer, minimum: 0, maximum: 9007199254740991}
+                  totalPaise: {type: integer, minimum: 0, maximum: 9007199254740991}
+              example: {currency: INR, paidPaise: 6500, promoPaise: 1000, totalPaise: 7500}
+        '401':
+          description: Missing, invalid, expired, or revoked Firebase token
+        '403':
+          description: An active, verified customer account is required
+        '503':
+          description: A backend dependency is unavailable
 components:
   securitySchemes:
     adminSession:
