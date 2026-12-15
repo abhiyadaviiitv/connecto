@@ -1,0 +1,229 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import '../auth/auth_client.dart';
+import 'call_client.dart';
+import 'call_room.dart';
+
+class CallsScreen extends StatefulWidget {
+  const CallsScreen({required this.account, super.key});
+  final SignedInAccount account;
+
+  @override
+  State<CallsScreen> createState() => _CallsScreenState();
+}
+
+class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
+  final _http = http.Client();
+  late final _client = CallClient(_http);
+  final _host = TextEditingController(text: 'day5_host');
+  final _rate = TextEditingController(text: '1');
+  late final Timer _poll;
+  Timer? _presence;
+  bool _sendingPresence = false;
+  String? _presenceError;
+  CallSession? _call;
+  String? _error;
+  bool _busy = false;
+  bool _checking = false;
+  int _revision = 0;
+
+  bool get _isHost => widget.account.role == 'host';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refresh());
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+    if (_isHost) {
+      unawaited(_heartbeat());
+      _presence = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _heartbeat(),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isHost) unawaited(_heartbeat());
+  }
+
+  Future<void> _heartbeat() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_sendingPresence ||
+        (state != null && state != AppLifecycleState.resumed))
+      return;
+    _sendingPresence = true;
+    try {
+      await _client.refreshHostPresence();
+      if (mounted && _presenceError != null)
+        setState(() => _presenceError = null);
+    } on CallFailure catch (error) {
+      if (mounted) setState(() => _presenceError = error.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _presenceError = 'Could not refresh host availability.');
+    } finally {
+      _sendingPresence = false;
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_busy || _checking) return;
+    _checking = true;
+    final revision = _revision;
+    try {
+      final previous = _call;
+      final call = previous != null && previous.active
+          ? await _client.getCall(previous.id)
+          : await _client.activeCall();
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        if (call != null || previous == null || previous.active) _call = call;
+      });
+    } on CallFailure catch (error) {
+      if (mounted && revision == _revision)
+        setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted && revision == _revision)
+        setState(() => _error = 'Could not refresh calls.');
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    _revision++;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on CallFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _error = 'Could not complete the call request.');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        unawaited(_refresh());
+      }
+    }
+  }
+
+  Future<void> _create() => _run(() async {
+    final host = _host.text.trim();
+    final rate = int.tryParse(_rate.text.trim());
+    if (host.isEmpty ||
+        rate == null ||
+        rate < 1 ||
+        widget.account.brandIds.isEmpty) {
+      throw const CallFailure('Enter a host ID and valid rate version.');
+    }
+    final key =
+        'mobile-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
+    _call = await _client.create(
+      hostId: host,
+      brandId: widget.account.brandIds.first,
+      service: 'audio',
+      rateVersion: rate,
+      key: key,
+    );
+  });
+
+  Future<void> _act(String action) => _run(() async {
+    final call = _call;
+    if (call != null) _call = await _client.act(call.id, action);
+  });
+
+  Future<void> _join() => _run(() async {
+    final call = _call;
+    if (call == null || call.status != 'accepted') return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CallRoom(client: _client, call: call),
+      ),
+    );
+  });
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll.cancel();
+    _presence?.cancel();
+    _host.dispose();
+    _rate.dispose();
+    _http.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final call = _call;
+    final ringing = call?.status == 'ringing';
+    final accepted = call?.status == 'accepted';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Calls')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          if (call != null) Text('Call status: ${call.status}'),
+          if (call == null)
+            Text(_isHost ? 'Waiting for incoming calls.' : 'No active call.'),
+          if (kDebugMode && !_isHost && !ringing && !accepted) ...[
+            TextField(
+              controller: _host,
+              decoration: const InputDecoration(labelText: 'Test host ID'),
+            ),
+            TextField(
+              controller: _rate,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Rate version'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : _create,
+              child: const Text('Request audio call'),
+            ),
+          ],
+          if (ringing && _isHost) ...[
+            FilledButton(
+              onPressed: _busy ? null : () => _act('accept'),
+              child: const Text('Accept'),
+            ),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _act('decline'),
+              child: const Text('Decline'),
+            ),
+          ],
+          if (ringing && !_isHost)
+            OutlinedButton(
+              onPressed: _busy ? null : () => _act('end'),
+              child: const Text('Cancel call'),
+            ),
+          if (accepted) ...[
+            FilledButton(
+              onPressed: _busy || call?.service != 'audio' ? null : _join,
+              child: const Text('Join call'),
+            ),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _act('end'),
+              child: const Text('End call'),
+            ),
+          ],
+          if (_presenceError != null) Text(_presenceError!),
+          if (_error != null) Text(_error!),
+        ],
+      ),
+    );
+  }
+}

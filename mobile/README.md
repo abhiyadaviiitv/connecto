@@ -21,7 +21,7 @@ adb -s emulator-5554 reverse tcp:3000 tcp:3000
 flutter run -d emulator-5554
 ```
 
-For a physical Android phone, substitute its device ID in both commands. If the device reconnects, run the forwarding command again. Use `--dart-define=CONNECTO_API_ORIGIN=<url>` to select a different backend. Open **Sign in or create an account**, create an account, click its email verification link, and sign in. A new verified identity reaches the onboarding screen. A linked active customer or host reaches the corresponding app navigation. The email flow uses the ID token for the account lookup. The native providers sign out of Firebase after their lookup.
+For a physical Android phone, substitute its device ID in both commands. If the device reconnects, run the forwarding command again. Use `--dart-define=CONNECTO_API_ORIGIN=<url>` to select a different backend. Open **Sign in or create an account**, create an account, click its email verification link, and sign in. A new verified identity reaches the onboarding screen. A linked active customer or host reaches the corresponding app navigation. The email flow uses the ID token for the account lookup. Returning to sign-in signs out of Firebase. The session stays available to refresh tokens for call requests while the signed-in screens are open.
 
 For iOS email sign-in, add the Apple app's `GoogleService-Info.plist` to the Xcode Runner target once the iOS runner exists. Use a backend URL reachable from the device.
 
@@ -34,6 +34,12 @@ flutter run -d emulator-5554
 ```
 
 Download a fresh `google-services.json` after enabling Google sign-in so it includes the OAuth client. The backend verifies each provider's Firebase ID token and resolves the app role from MongoDB. New identities go to onboarding.
+
+## Audio calls and Recent
+
+Sign in with linked, active development customer and host accounts. Open **Calls** from the app bar. The host screen refreshes the presence timestamp while it is open in the foreground, for a host whose availability is already online. In a debug build, the customer can enter a test host ID and its audio rate version. Accept within 30 seconds, then join on both devices and test two-way audio, mute, and hang-up.
+
+On the signed-in Customer screen, open **Recent** to view past calls. Pull down to refresh and use **Load more** for older calls.
 
 ## Day 3 two-device video test
 

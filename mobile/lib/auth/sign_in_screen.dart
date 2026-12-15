@@ -26,6 +26,15 @@ class _SignInScreenState extends State<SignInScreen> {
   String? _message;
 
   Future<void> _openAccount(SignedInAccount account) async {
+    try {
+      await _presentAccount(account);
+    } finally {
+      final firebase = await NativeProviders.auth();
+      await firebase.signOut();
+    }
+  }
+
+  Future<void> _presentAccount(SignedInAccount account) async {
     if (!mounted) return;
     _password.clear();
     final token = account.onboardingToken;
