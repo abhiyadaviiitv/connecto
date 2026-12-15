@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'call_client.dart';
+import 'call_video_track.dart';
 
 class CallRoom extends StatefulWidget {
   const CallRoom({required this.client, required this.call, super.key});
@@ -19,7 +21,10 @@ class CallRoom extends StatefulWidget {
 class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   late final Future<void> _startup;
   RtcEngine? _engine;
+  CallVideoTrack? _video;
+  RtcConnection? _connection;
   int? _remoteUid;
+  bool _foreground = true;
   bool _connected = false;
   Timer? _poll;
   Timer? _renewal;
@@ -31,6 +36,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   bool _muted = false;
   bool _changingMute = false;
   String _status = 'Joining call…';
+  bool get _isVideo => widget.call.service == 'video';
 
   @override
   void initState() {
@@ -41,8 +47,9 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _poll != null)
-      unawaited(_checkCall());
+    _foreground = state == AppLifecycleState.resumed;
+    _video?.setForeground(_foreground && _connected && !_closing);
+    if (_foreground && _poll != null) unawaited(_checkCall());
   }
 
   void _report(String status) {
@@ -52,11 +59,14 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   String get _roomStatus =>
       _remoteUid == null ? 'Waiting for the other participant…' : 'Connected';
 
-  void _roomJoined() {
+  void _roomJoined(RtcConnection connection) {
     if (!mounted || _closing) return;
     _connected = true;
+    _video?.setForeground(_foreground);
+    _video?.start();
     setState(() {
       _joined = true;
+      _connection = connection;
       _status = _roomStatus;
     });
   }
@@ -64,6 +74,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   void _connectionChanged(ConnectionStateType state) {
     if (!mounted || _closing) return;
     _connected = state == ConnectionStateType.connectionStateConnected;
+    _video?.setForeground(_foreground && _connected);
     switch (state) {
       case ConnectionStateType.connectionStateReconnecting:
         _report('Reconnecting…');
@@ -80,22 +91,39 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
 
   Future<void> _join() async {
     try {
+      if (_isVideo &&
+          (kIsWeb || defaultTargetPlatform != TargetPlatform.android)) {
+        _report('Masked video calls are available on Android.');
+        return;
+      }
       if (!await Permission.microphone.request().isGranted) {
         _report('Allow microphone access to join the call.');
         return;
       }
       if (_closing) return;
+      if (_isVideo && !await Permission.camera.request().isGranted) {
+        _report('Allow camera access to join the video call.');
+        return;
+      }
       final room = await widget.client.join(widget.call.id);
       if (_closing) return;
       final engine = _engine = createAgoraRtcEngine();
       await engine.initialize(RtcEngineContext(appId: room.appId));
       if (_closing) return;
+      int? videoTrack;
+      if (_isVideo) {
+        final video = _video = CallVideoTrack(
+          engine,
+          () => _report('Masked video delivery was interrupted.'),
+        );
+        videoTrack = await video.prepare();
+      }
       if (_closing) return;
       final peerUid = room.uid == 101 ? 102 : 101;
       engine.registerEventHandler(
         RtcEngineEventHandler(
-          onJoinChannelSuccess: (_, _) => _roomJoined(),
-          onRejoinChannelSuccess: (_, _) => _roomJoined(),
+          onJoinChannelSuccess: (connection, _) => _roomJoined(connection),
+          onRejoinChannelSuccess: (connection, _) => _roomJoined(connection),
           onConnectionStateChanged: (_, state, _) => _connectionChanged(state),
           onUserJoined: (_, uid, _) {
             if (!mounted || _closing || uid != peerUid) return;
@@ -124,7 +152,9 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
           publishMicrophoneTrack: true,
           publishCameraTrack: false,
           autoSubscribeAudio: true,
-          autoSubscribeVideo: false,
+          autoSubscribeVideo: _isVideo,
+          publishCustomVideoTrack: videoTrack != null,
+          customVideoTrackId: videoTrack,
         ),
       );
       if (_closing) return;
@@ -205,6 +235,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   Future<void> _leave({required bool endCall, String? message}) async {
     if (_closing) return;
     setState(() => _closing = true);
+    _video?.setForeground(false);
     await _closeRoom();
     if (endCall) {
       try {
@@ -231,6 +262,11 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
     _engine = null;
     if (engine == null) return;
     try {
+      await _video?.close();
+    } catch (_) {
+      // Release the room even when camera cleanup fails.
+    }
+    try {
       await engine.leaveChannel();
     } catch (_) {
       // Release also handles an engine that never joined.
@@ -252,17 +288,37 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final engine = _engine;
+    final connection = _connection;
+    final remoteUid = _remoteUid;
     return PopScope(
       canPop: false,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Audio call'),
+          title: Text(_isVideo ? 'Video call' : 'Audio call'),
           automaticallyImplyLeading: false,
         ),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_isVideo &&
+                  !_closing &&
+                  engine != null &&
+                  connection != null &&
+                  remoteUid != null)
+                Flexible(
+                  child: AspectRatio(
+                    aspectRatio: 3 / 4,
+                    child: AgoraVideoView(
+                      controller: VideoViewController.remote(
+                        rtcEngine: engine,
+                        canvas: VideoCanvas(uid: remoteUid),
+                        connection: connection,
+                      ),
+                    ),
+                  ),
+                ),
               Text(_status),
               const SizedBox(height: 16),
               OutlinedButton.icon(

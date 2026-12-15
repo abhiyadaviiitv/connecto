@@ -62,3 +62,9 @@ flutter run --no-resident -d <device-id>
 1. Open **Video track test** on both phones. Paste the token for UID `102` and tap **Receive** on the first phone. Paste the token for UID `101` and tap **Send** on the second.
 2. Look for a moving white bar on a black background on the receiver. The sender generates I420 frames at 10 fps and publishes only the custom video track. Camera and microphone publishing are disabled.
 3. Leave and rejoin, swap device roles with the matching tokens, and check both Android-to-iOS and iOS-to-Android. If the bar freezes or disappears, record the device, OS, steps, and SDK error.
+
+## Android masked-video device test
+
+Android debug builds can request a video call from **Calls** once the development host has video availability and an enabled video rate. Grant camera and microphone access on both phones. Verify the remote view during movement and when the face leaves the frame. No raw video track is published. The first Android build downloads the pinned MediaPipe selfie segmentation model and verifies its SHA-256 checksum before packaging.
+
+The encoder targets 15 FPS. Debug logs tagged `Connecto masked video` and `Connecto mask pipeline` report fresh frames and processing times. Compare a physical sender with an emulator sender when investigating stutter. iOS masked video is pending.
