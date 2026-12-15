@@ -155,6 +155,49 @@ paths:
           description: Invalid or missing token
         '403':
           description: No eligible linked account
+  /hosts/discover:
+    get:
+      operationId: discoverHosts
+      summary: List eligible hosts for an active customer
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 1}
+      responses:
+        '200':
+          description: Up to 20 approved, active, age-verified hosts on shared enabled brands
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hosts, nextPage]
+                properties:
+                  nextPage: {type: [integer, 'null']}
+                  hosts:
+                    type: array
+                    items:
+                      type: object
+                      required: [hostId, displayName, bio, languages]
+                      properties:
+                        hostId: {type: string}
+                        displayName: {type: string}
+                        bio: {type: string}
+                        languages:
+                          type: array
+                          items: {type: string}
+                        location:
+                          type: object
+                          properties:
+                            state: {type: string}
+                            district: {type: string}
+        '400':
+          description: Invalid page number
+        '401':
+          description: Invalid or missing token
+        '403':
+          description: Active customer account required
   /admin/host-reviews:
     get:
       operationId: listHostReviews

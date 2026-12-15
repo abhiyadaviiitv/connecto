@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
 import 'brand.dart';
+import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
 
@@ -165,7 +166,13 @@ class _RoleHomeState extends State<_RoleHome> {
             _ProfileButton(token: token, host: !customer),
         ],
       ),
-      body: Center(child: Text(selected == 0 ? 'Home' : secondary)),
+      body:
+          customer &&
+              selected == 0 &&
+              !widget.isPreview &&
+              widget.profileToken != null
+          ? CustomerHome(token: widget.profileToken!)
+          : Center(child: Text(selected == 0 ? 'Home' : secondary)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
         onDestinationSelected: (index) => setState(() => selected = index),

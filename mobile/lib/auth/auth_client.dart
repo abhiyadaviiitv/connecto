@@ -25,6 +25,26 @@ class SignedInAccount {
   final String? profileToken;
 }
 
+class DiscoveredHost {
+  DiscoveredHost.fromJson(Map<String, dynamic> data)
+    : id = data['hostId'] as String,
+      name = data['displayName'] as String,
+      bio = data['bio'] as String,
+      languages = List<String>.from(data['languages'] as List),
+      location = data['location'] is Map
+          ? [
+              data['location']['district'],
+              data['location']['state'],
+            ].whereType<String>().where((part) => part.isNotEmpty).join(', ')
+          : '';
+
+  final String id;
+  final String name;
+  final String bio;
+  final List<String> languages;
+  final String location;
+}
+
 class AuthClient {
   AuthClient(this._client);
 
@@ -72,6 +92,34 @@ class AuthClient {
       return SignedInAccount(null, null, onboardingToken: token);
     }
     return _linkedAccount(account, token);
+  }
+
+  Future<({List<DiscoveredHost> hosts, int? nextPage})> discoverHosts(
+    String token,
+    int page,
+  ) async {
+    final response = await _client
+        .get(
+          _endpoint('/api/hosts/discover')
+              .replace(queryParameters: {'page': '$page'}),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 401) {
+      throw const SignInFailure(
+        'Your sign-in expired. Go back and sign in again.',
+      );
+    }
+    final data = _body(response);
+    if (response.statusCode != 200 || data['hosts'] is! List) {
+      throw const SignInFailure('Could not load hosts. Try again.');
+    }
+    return (
+      hosts: (data['hosts'] as List)
+          .map((host) => DiscoveredHost.fromJson(host as Map<String, dynamic>))
+          .toList(),
+      nextPage: data['nextPage'] as int?,
+    );
   }
 
   Future<({String version, Uri terms, Uri privacy})> onboardingPolicy() async {
