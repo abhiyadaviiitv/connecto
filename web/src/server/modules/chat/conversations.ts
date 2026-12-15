@@ -1,0 +1,93 @@
+import { randomUUID } from "node:crypto";
+import { MongoServerError, type Db } from "mongodb";
+import { z } from "zod";
+import { hasInteractionAgeEligibility, type Account } from "../auth/identity";
+import { HttpError } from "../../shared/http-error";
+
+const identifier = z.string().min(1).max(128);
+export const conversationRequest = z.object({ hostId: identifier, brandId: identifier }).strict();
+type Conversation = {
+  id: string;
+  brandId: string;
+  customerId: string;
+  hostId: string;
+  createdAt: Date;
+};
+
+const unavailable = () => new HttpError(404, "CONVERSATION_NOT_FOUND", "Conversation unavailable");
+
+async function checkParticipants(db: Db, { brandId, customerId, hostId }: Omit<Conversation, "id" | "createdAt">) {
+  const users = db.collection("users");
+  const eligible = { brandIds: brandId, accountStatus: "active", isDummy: false } as const;
+  const [brand, customer, host, profile, block] = await Promise.all([
+    db.collection("brands").findOne({ id: brandId, enabled: true }),
+    db.collection<Account>("users").findOne({ ...eligible, id: customerId, role: "customer" }),
+    users.findOne({ ...eligible, id: hostId, role: "host", ageVerified: true }),
+    db.collection("host_profiles").findOne({ userId: hostId, approvalStatus: "approved" }),
+    db.collection("blocks").findOne({ $or: [
+      { blockerId: customerId, blockedId: hostId },
+      { blockerId: hostId, blockedId: customerId },
+    ] }),
+  ]);
+  if (!brand || !customer || !host || !profile || block || !await hasInteractionAgeEligibility(db, customer)) {
+    throw unavailable();
+  }
+  return host.displayName;
+}
+
+function profileName(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : "Connecto member";
+}
+
+function summarize({ id, brandId, customerId, hostId, createdAt }: Conversation) {
+  return { id, brandId, customerId, hostId, createdAt };
+}
+
+export async function openConversation(db: Db, actor: Account, request: z.infer<typeof conversationRequest>) {
+  if (actor.role !== "customer" || !actor.brandIds.includes(request.brandId)) {
+    throw new HttpError(403, "CHAT_FORBIDDEN", "Only an eligible customer can open a conversation");
+  }
+  const pair = { ...request, customerId: actor.id };
+  const peerDisplayName = profileName(await checkParticipants(db, pair));
+  const conversations = db.collection<Conversation>("conversations");
+  const record = { ...pair, id: randomUUID(), createdAt: new Date() };
+  try {
+    const result = await conversations.updateOne(pair, { $setOnInsert: record }, { upsert: true });
+    if (result.upsertedCount === 1) return { conversation: { ...summarize(record), peerDisplayName }, created: true };
+  } catch (error) {
+    if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+  }
+  const existing = await conversations.findOne(pair);
+  if (!existing) throw unavailable();
+  return { conversation: { ...summarize(existing), peerDisplayName }, created: false };
+}
+
+export async function getConversation(db: Db, actor: Account, id: string) {
+  if (actor.role !== "customer" && actor.role !== "host") throw unavailable();
+  const row = await db.collection<Conversation>("conversations").findOne({
+    id, brandId: { $in: actor.brandIds },
+    ...(actor.role === "customer" ? { customerId: actor.id } : { hostId: actor.id }),
+  });
+  if (!row) throw unavailable();
+  await checkParticipants(db, row);
+  return summarize(row);
+}
+
+export async function listConversations(db: Db, actor: Account) {
+  if (actor.role !== "customer" && actor.role !== "host") return [];
+  const rows = await db.collection<Conversation>("conversations").find({
+    brandId: { $in: actor.brandIds },
+    ...(actor.role === "customer" ? { customerId: actor.id } : { hostId: actor.id }),
+  }).sort({ createdAt: -1 }).limit(50).toArray();
+  if (rows.length === 0) return [];
+  const peerIds = [...new Set(rows.map((row) => actor.role === "host" ? row.customerId : row.hostId))];
+  const profiles = await db.collection<{ id: string; displayName?: string; brandIds: string[] }>("users")
+    .find({ id: { $in: peerIds } }, { projection: { _id: 0, id: 1, displayName: 1, brandIds: 1 } })
+    .toArray();
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  return rows.map((row) => {
+    const profile = profilesById.get(actor.role === "host" ? row.customerId : row.hostId);
+    const name = profile?.brandIds?.includes(row.brandId) ? profile.displayName : undefined;
+    return { ...summarize(row), peerDisplayName: profileName(name) };
+  });
+}

@@ -64,6 +64,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    packaging {
+        jniLibs {
+            pickFirsts += "lib/**/libaosl.so"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -100,6 +106,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("io.agora.infra:aosl:1.3.5")
     implementation("com.google.mediapipe:tasks-vision:0.10.32")
 }
 

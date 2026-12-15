@@ -47,6 +47,42 @@ class DiscoveredHost {
   final String location;
 }
 
+typedef DiscoveryOptions = ({
+  Map<String, String> languages,
+  Map<String, String> categories,
+  Map<String, Set<String>> districtsByState,
+});
+
+class HostRate {
+  HostRate.fromJson(Map<String, dynamic> data)
+    : service = data['service'] as String,
+      unit = data['unit'] as String,
+      amountPaise = data['amountPaise'] as int,
+      rateVersion = data['rateVersion'] as int?;
+
+  final String service;
+  final String unit;
+  final int amountPaise;
+  final int? rateVersion;
+}
+
+class HostAvailability {
+  HostAvailability.fromJson(Map<String, dynamic> data)
+    : online = data['online'] as bool,
+      chat = data['chatEnabled'] as bool,
+      audio = data['audioEnabled'] as bool,
+      video = data['videoEnabled'] as bool,
+      canGoOnline = data['canGoOnline'] as bool,
+      status = data['status'] as String;
+
+  final bool online;
+  final bool chat;
+  final bool audio;
+  final bool video;
+  final bool canGoOnline;
+  final String status;
+}
+
 class AuthClient {
   AuthClient(this._client);
 
@@ -96,14 +132,46 @@ class AuthClient {
     return _linkedAccount(account, token);
   }
 
-  Future<({List<DiscoveredHost> hosts, int? nextPage})> discoverHosts(
+  Future<HostAvailability> hostAvailability(
+    String token, {
+    Map<String, bool>? changes,
+    bool heartbeat = false,
+  }) async {
+    final uri = endpoint('/api/hosts/me/availability');
+    final headers = {'Authorization': 'Bearer $token'};
+    final request = changes != null
+        ? _client.patch(
+            uri,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(changes),
+          )
+        : heartbeat
+        ? _client.post(uri, headers: headers)
+        : _client.get(uri, headers: headers);
+    final response = await request.timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 200) return HostAvailability.fromJson(data);
+    final error = data['error'];
+    throw SignInFailure(switch (response.statusCode) {
+      401 => 'Your sign-in expired. Go back and sign in again.',
+      403 when error is Map && error['message'] is String =>
+        error['message'] as String,
+      _ => 'Could not update host availability. Try again.',
+    });
+  }
+
+  Future<
+    ({List<DiscoveredHost> hosts, int? nextPage, DiscoveryOptions options})
+  >
+  discoverHosts(
     String token,
-    int page,
-  ) async {
+    int page, {
+    Map<String, String> filters = const {},
+  }) async {
     final response = await _client
         .get(
           endpoint('/api/hosts/discover')
-              .replace(queryParameters: {'page': '$page'}),
+              .replace(queryParameters: {...filters, 'page': '$page'}),
           headers: {'Authorization': 'Bearer $token'},
         )
         .timeout(const Duration(seconds: 15));
@@ -114,13 +182,73 @@ class AuthClient {
     }
     final data = _body(response);
     if (response.statusCode != 200 || data['hosts'] is! List) {
-      throw const SignInFailure('Could not load hosts. Try again.');
+      throw SignInFailure(
+        response.statusCode == 400
+            ? 'Check your filters and try again.'
+            : 'Could not load hosts. Try again.',
+      );
+    }
+    final options = data['options'] as Map?;
+    Map<String, String> catalog(String key) => {
+      for (final item in (options?[key] as List? ?? []))
+        item['id'] as String: item['label'] as String,
+    };
+    final districtsByState = <String, Set<String>>{};
+    for (final location in (options?['locations'] as List? ?? [])) {
+      final state = location['state'] as String;
+      final district = location['district'] as String;
+      districtsByState.putIfAbsent(state, () => {}).add(district);
     }
     return (
       hosts: (data['hosts'] as List)
           .map((host) => DiscoveredHost.fromJson(host as Map<String, dynamic>))
           .toList(),
       nextPage: data['nextPage'] as int?,
+      options: (
+        languages: catalog('languages'),
+        categories: catalog('categories'),
+        districtsByState: districtsByState,
+      ),
+    );
+  }
+
+  Future<
+    ({
+      DiscoveredHost host,
+      List<String> categories,
+      double? rating,
+      int ratingCount,
+      List<HostRate> rates,
+      String? brandId,
+      Set<String> availableServices,
+    })
+  >
+  hostDetails(String token, String hostId) async {
+    final uri = endpoint('/api/hosts')
+        .replace(pathSegments: ['api', 'hosts', hostId]);
+    final response = await _client
+        .get(uri, headers: {'Authorization': 'Bearer $token'})
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw SignInFailure(switch (response.statusCode) {
+        401 => 'Your sign-in expired. Go back and sign in again.',
+        404 => 'This host is no longer listed.',
+        _ => 'Could not load the host profile. Try again.',
+      });
+    }
+    final data = _body(response);
+    return (
+      host: DiscoveredHost.fromJson(data),
+      categories: List<String>.from(data['categories'] as List),
+      rating: (data['rating'] as num?)?.toDouble(),
+      ratingCount: data['ratingCount'] as int,
+      brandId: data['brandId'] as String?,
+      availableServices:
+          (data['availableServices'] as List?)?.whereType<String>().toSet() ??
+          const {},
+      rates: (data['rates'] as List)
+          .map((rate) => HostRate.fromJson(rate as Map<String, dynamic>))
+          .toList(),
     );
   }
 

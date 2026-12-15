@@ -1,3 +1,5 @@
+import type { Db } from "mongodb";
+import { developmentConsentEnabled, developmentConsentVersion } from "../onboarding/policy";
 import { getDatabase } from "../../shared/db";
 import { HttpError } from "../../shared/http-error";
 import { firebaseAuth } from "./firebase";
@@ -48,14 +50,39 @@ export async function authenticate(request: Request) {
   return account;
 }
 
+export async function hasInteractionAgeEligibility(db: Db, account: Pick<Account, "id" | "role" | "ageVerified">) {
+  if (account.ageVerified) return true;
+  if (account.role !== "customer" || db.databaseName !== "connecto_dev" || !developmentConsentEnabled()) return false;
+
+  const now = new Date();
+  const birthYear = now.getUTCFullYear() - 18;
+  const month = now.getUTCMonth();
+  const lastDay = new Date(Date.UTC(birthYear, month + 1, 0)).getUTCDate();
+  const adultDate = new Date(Date.UTC(birthYear, month, Math.min(now.getUTCDate(), lastDay)));
+  const [adult, policies] = await Promise.all([
+    db.collection("users").findOne(
+      { id: account.id, birthDate: { $type: "date", $lte: adultDate } },
+      { projection: { _id: 1 } },
+    ),
+    db.collection("consents").distinct("policy", {
+      userId: account.id,
+      version: developmentConsentVersion,
+      policy: { $in: ["terms_of_service", "privacy_notice"] },
+    }),
+  ]);
+  return adult !== null && policies.length === 2;
+}
 export async function requireCallAccount(request: Request) {
   const account = await authenticate(request);
   if (!account) throw new HttpError(403, "ONBOARDING_REQUIRED", "Complete onboarding before calling");
   if (
     (account.role !== "customer" && account.role !== "host") ||
-    account.accountStatus !== "active" || !account.ageVerified
+    account.accountStatus !== "active"
   ) {
     throw new HttpError(403, "CALL_FORBIDDEN", "This account cannot place or receive calls");
+  }
+  if (!await hasInteractionAgeEligibility(getDatabase(), account)) {
+    throw new HttpError(403, "AGE_VERIFICATION_REQUIRED", "Complete age verification to call or chat");
   }
   return account;
 }

@@ -10,8 +10,10 @@ import 'call_client.dart';
 import 'call_room.dart';
 
 class CallsScreen extends StatefulWidget {
-  const CallsScreen({required this.account, super.key});
+  const CallsScreen({required this.account, this.request, super.key});
   final SignedInAccount account;
+  final ({String hostId, String brandId, String service, int rateVersion})?
+  request;
 
   @override
   State<CallsScreen> createState() => _CallsScreenState();
@@ -38,7 +40,11 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_refresh());
+    if (widget.request case final request?) {
+      unawaited(_create(request.service));
+    } else {
+      unawaited(_refresh());
+    }
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     if (_isHost) {
       unawaited(_heartbeat());
@@ -56,15 +62,19 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _heartbeat() async {
     final state = WidgetsBinding.instance.lifecycleState;
-    if (_sendingPresence || (state != null && state != AppLifecycleState.resumed)) return;
+    if (_sendingPresence ||
+        (state != null && state != AppLifecycleState.resumed))
+      return;
     _sendingPresence = true;
     try {
       await _client.refreshHostPresence();
-      if (mounted && _presenceError != null) setState(() => _presenceError = null);
+      if (mounted && _presenceError != null)
+        setState(() => _presenceError = null);
     } on CallFailure catch (error) {
       if (mounted) setState(() => _presenceError = error.message);
     } catch (_) {
-      if (mounted) setState(() => _presenceError = 'Could not refresh host availability.');
+      if (mounted)
+        setState(() => _presenceError = 'Could not refresh host availability.');
     } finally {
       _sendingPresence = false;
     }
@@ -117,8 +127,8 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _create(String service) => _run(() async {
-    final host = _host.text.trim();
-    final rate = int.tryParse(_rate.text.trim());
+    final host = widget.request?.hostId ?? _host.text.trim();
+    final rate = widget.request?.rateVersion ?? int.tryParse(_rate.text.trim());
     if (host.isEmpty ||
         rate == null ||
         rate < 1 ||
@@ -129,7 +139,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
         'mobile-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
     _call = await _client.create(
       hostId: host,
-      brandId: widget.account.brandIds.first,
+      brandId: widget.request?.brandId ?? widget.account.brandIds.first,
       service: service,
       rateVersion: rate,
       key: key,
@@ -175,7 +185,11 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
           if (call != null) Text('Call status: ${call.status}'),
           if (call == null)
             Text(_isHost ? 'Waiting for incoming calls.' : 'No active call.'),
-          if (kDebugMode && !_isHost && !ringing && !accepted) ...[
+          if (kDebugMode &&
+              widget.request == null &&
+              !_isHost &&
+              !ringing &&
+              !accepted) ...[
             TextField(
               controller: _host,
               decoration: const InputDecoration(labelText: 'Test host ID'),
@@ -196,6 +210,12 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
                 child: const Text('Request video call'),
               ),
           ],
+          if (widget.request case final request?)
+            if (!ringing && !accepted && !_busy && _error != null)
+              OutlinedButton(
+                onPressed: () => _create(request.service),
+                child: const Text('Retry call'),
+              ),
           if (ringing && _isHost) ...[
             FilledButton(
               onPressed: _busy ? null : () => _act('accept'),

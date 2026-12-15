@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
+import 'host_detail_screen.dart';
+import 'host_filters.dart';
 
 class CustomerHome extends StatefulWidget {
-  const CustomerHome({required this.token, super.key});
+  const CustomerHome({required this.token, required this.account, super.key});
 
   final String token;
+  final SignedInAccount account;
 
   @override
   State<CustomerHome> createState() => _CustomerHomeState();
@@ -15,6 +18,12 @@ class CustomerHome extends StatefulWidget {
 class _CustomerHomeState extends State<CustomerHome> {
   final _http = http.Client();
   final _hosts = <String, DiscoveredHost>{};
+  Map<String, String> _filters = const {};
+  DiscoveryOptions _options = (
+    languages: {},
+    categories: {},
+    districtsByState: {},
+  );
   int? _nextPage;
   int _retryPage = 1;
   bool _loading = false;
@@ -33,7 +42,8 @@ class _CustomerHomeState extends State<CustomerHome> {
       _error = null;
     });
     try {
-      final result = await AuthClient(_http).discoverHosts(widget.token, page);
+      final result = await AuthClient(_http)
+          .discoverHosts(widget.token, page, filters: _filters);
       if (!mounted) return;
       setState(() {
         if (page == 1) _hosts.clear();
@@ -41,6 +51,7 @@ class _CustomerHomeState extends State<CustomerHome> {
           _hosts[host.id] = host;
         }
         _nextPage = result.nextPage;
+        _options = result.options;
       });
     } catch (error) {
       if (mounted)
@@ -53,6 +64,20 @@ class _CustomerHomeState extends State<CustomerHome> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _openFilters() async {
+    final filters = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => HostFilters(options: _options, current: _filters),
+    );
+    if (!mounted || filters == null) return;
+    setState(() {
+      _filters = filters;
+      _hosts.clear();
+      _nextPage = null;
+    });
+    await _load(1);
   }
 
   @override
@@ -70,37 +95,65 @@ class _CustomerHomeState extends State<CustomerHome> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Discover hosts',
-            style: Theme.of(context).textTheme.headlineSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Discover hosts',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _loading ? null : _openFilters,
+                icon: const Icon(Icons.tune),
+                label: Text(
+                  _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           if (!_loading && _error == null && _hosts.isEmpty)
-            const Text('No hosts are available to browse right now.'),
+            Text(
+              _filters.isEmpty
+                  ? 'No hosts are available to browse right now.'
+                  : 'No hosts match these filters.',
+            ),
           for (final host in _hosts.values)
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      host.name,
-                      style: Theme.of(context).textTheme.titleMedium,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => HostDetailScreen(
+                      token: widget.token,
+                      hostId: host.id,
+                      account: widget.account,
                     ),
-                    if (host.location.isNotEmpty) Text(host.location),
-                    if (host.languages.isNotEmpty)
-                      Text(host.languages.join(' · ')),
-                    if (host.bio.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          host.bio,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        host.name,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                  ],
+                      if (host.location.isNotEmpty) Text(host.location),
+                      if (host.languages.isNotEmpty)
+                        Text(host.languages.join(' · ')),
+                      if (host.bio.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            host.bio,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

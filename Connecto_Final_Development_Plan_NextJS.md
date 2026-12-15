@@ -550,6 +550,9 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [x] **Day 11 Android chat.** Combined Arjun’s host discovery and availability changes with the Agora text chat screen. Verified chat on the development build and profile-name lookup in Atlas. The same Connecto account reuses its Agora identity within a brand.
+- [ ] **Day 11 follow-up.** Verify Android two-way delivery, reopened history and token renewal with an independently onboarded customer. Verify conversation restrictions before release and repeat on iOS when available.
+
 Update this checklist after each development or test session. Mark items complete when verified and keep deferred checks visible while later days proceed.
 
 - [x] **Day 3 video baseline.** Two-device Android video track worked in live testing.

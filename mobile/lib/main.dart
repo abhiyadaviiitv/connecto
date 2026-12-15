@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
+import 'availability/host_dashboard.dart';
 import 'brand.dart';
 import 'calls/calls_screen.dart';
 import 'calls/recent_calls.dart';
+import 'chat/chat_screen.dart';
 import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
@@ -164,6 +167,26 @@ class _RoleHomeState extends State<_RoleHome> {
     final customer = widget.role == PreviewRole.customer;
     final secondary = customer ? 'Recent' : 'Earnings';
     final title = customer ? 'Customer' : 'Host';
+    final token = widget.profileToken;
+    final Widget body;
+    if (customer && selected == 1 && widget.account != null) {
+      body = const RecentCalls();
+    } else if (!widget.isPreview && token != null && !customer) {
+      body = IndexedStack(
+        index: selected,
+        children: [
+          HostDashboard(token: token),
+          Center(child: Text(secondary)),
+        ],
+      );
+    } else if (!widget.isPreview &&
+        token != null &&
+        selected == 0 &&
+        widget.account != null) {
+      body = CustomerHome(token: token, account: widget.account!);
+    } else {
+      body = Center(child: Text(selected == 0 ? 'Home' : secondary));
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.isPreview ? '$title preview' : title),
@@ -178,18 +201,24 @@ class _RoleHomeState extends State<_RoleHome> {
                 ),
               ),
             ),
+          if (kDebugMode &&
+              !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android &&
+              widget.account != null)
+            IconButton(
+              tooltip: 'Chats',
+              icon: const Icon(Icons.chat_bubble_outline),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ChatInbox(account: widget.account!),
+                ),
+              ),
+            ),
           if (widget.profileToken case final token?)
             _ProfileButton(token: token, host: !customer),
         ],
       ),
-      body: customer && selected == 1 && widget.account != null
-          ? const RecentCalls()
-          : customer &&
-                selected == 0 &&
-                !widget.isPreview &&
-                widget.profileToken != null
-          ? CustomerHome(token: widget.profileToken!)
-          : Center(child: Text(selected == 0 ? 'Home' : secondary)),
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
         onDestinationSelected: (index) => setState(() => selected = index),
