@@ -52,3 +52,6 @@ npm run dev
 Alternatively set `MONGODB_DB=connecto_dev` in your local ignored `.env` for subsequent terminals. The seed script preserves existing documents and refuses any other database name or production mode. It creates fictional customer, host and admin records, but no authentication identities, real tokens, payments or provider calls. See [database guide](../contracts/database-schema.md) for the collection map and example IDs. Do not implement a public endpoint that accepts an arbitrary user ID as proof of authentication.
 
 For a new feature, put the Route Handler in `app/api/<feature>/route.ts` and business logic in `src/server/modules/<feature>/`. Validate inputs at the route boundary, authorize access using verified identity, and return failures with the shared `apiError` helper. Coordinate and version document, index and validator changes.
+# Day 10 discovery fixtures
+
+For local phone testing, run `npm run db:seed -- --day10-discovery` against the loopback `connecto_dev` database. This adds ten fictional customers and ten fictional hosts with varied profiles and rates. Set `CONNECTO_DEV_DISCOVERY_FIXTURES=true` in the local `.env` and use `next dev` to show those hosts in discovery. Sign in with an existing Firebase test customer. The fixtures have no Firebase identities or live availability.

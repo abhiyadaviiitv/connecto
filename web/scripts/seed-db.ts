@@ -81,6 +81,38 @@ add("reports", "report_demo", { reporterId: customerIds[1], reportedId: host, re
 add("support_tickets", "ticket_demo", { userId: customerIds[1], subject: "Missed call", description: "Demo ticket: call was not answered.", status: "open", sessionId: "demo_session_missed" });
 add("audit_events", "audit_approval", { actorId: admin, action: "host.approved", targetType: "user", targetId: host });
 
+if (process.argv.includes("--day10-discovery")) {
+  if (!process.env.MONGODB_URI?.startsWith("mongodb://127.0.0.1:27017/")) {
+    throw new Error("Day 10 discovery fixtures require the local MongoDB replica set.");
+  }
+  const examples = [
+    ["Gujarat", "Surat", "hi", "music"], ["Gujarat", "Ahmedabad", "en", "travel"],
+    ["Maharashtra", "Pune", "mr", "movies"], ["Maharashtra", "Mumbai Suburban", "mr", "casual"],
+    ["Tamil Nadu", "Chennai", "ta", "music"], ["Tamil Nadu", "Coimbatore", "ta", "travel"],
+    ["Karnataka", "Bengaluru Urban", "en", "movies"], ["Karnataka", "Mysuru", "en", "casual"],
+    ["Delhi", "New Delhi", "hi", "movies"], ["Rajasthan", "Jaipur", "hi", "travel"],
+  ] as const;
+  for (const [index, [state, district, language, category]] of examples.entries()) {
+    const number = String(index + 1).padStart(2, "0");
+    const customerId = `demo_day10_customer_${number}`;
+    const hostId = `demo_day10_host_${number}`;
+    const profileFields = { languageIds: [`demo_lang_${language}`], location: { state, district } };
+    const accountFields = { accountStatus: "active", ageVerified: true, isDummy: true, brandIds };
+    add("users", `day10_customer_${number}`, { ...accountFields, role: "customer", displayName: `Demo Customer ${number}` });
+    add("users", `day10_host_${number}`, { ...accountFields, role: "host", displayName: `Demo Host ${number}` });
+    add("customer_profiles", `day10_customer_profile_${number}`, { userId: customerId, ...profileFields });
+    add("host_profiles", `day10_host_profile_${number}`, { userId: hostId, ...profileFields,
+      bio: `Fictional Day 10 test profile for ${category === "casual" ? "casual conversation" : category}.`,
+      categoryIds: [`demo_cat_${category}`], approvalStatus: "approved", ratingCount: 2,
+      ratingSum: 6 + index % 5, featured: index < 2,
+    });
+    for (const [service, unit, amountPaise] of [["chat", "message", 150 + index * 25],
+      ["audio", "minute", 500 + index * 75], ["video", "minute", 700 + index * 100]] as const) {
+      (rows.service_rates ??= []).push({ hostId, service, rateVersion: 1, amountPaise, currency: "INR", unit, enabled: true, updatedAt: now });
+    }
+  }
+}
+
 try {
   const collections = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map(c => c.name));
   for (const name of Object.keys(schema)) if (!collections.has(name)) throw new Error(`Run db:setup first (missing ${name})`);

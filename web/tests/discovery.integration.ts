@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { MongoClient } from "mongodb";
 import { GET } from "../app/api/hosts/discover/route";
+import { GET as getHost } from "../app/api/hosts/[hostId]/route";
 import { firebaseAuth } from "../src/server/modules/auth/firebase";
 import { closeDatabase } from "../src/server/shared/db";
 import { schema } from "../src/server/shared/schema";
@@ -23,7 +24,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
   };
   const createdAt = new Date();
   try {
-    for (const name of ["users", "host_profiles", "auth_identities", "brands", "languages"] as const) {
+    for (const name of ["users", "host_profiles", "auth_identities", "brands", "languages", "categories", "service_rates", "host_availability", "host_reservations"] as const) {
       const { validator, indexes } = schema[name];
       await db.createCollection(name, { validator });
       await db.collection(name).createIndexes(indexes);
@@ -45,7 +46,8 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
       await db.collection("host_profiles").insertOne({
         id: `profile-${id}`, userId: id, createdAt, approvalStatus, bio: "Host bio", languageIds: ["en", "old"],
         categoryIds: [], ratingCount: 0, ratingSum: 0, featured: id === "eligible-20",
-        location: { state: "Gujarat", district: "Surat", street: "private value" },
+        location: id === "other" ? { state: "Other brand", district: "Hidden" }
+          : { state: "Gujarat", district: "Surat", street: "private value" },
       });
     }
     await db.collection("auth_identities").insertMany(["customer", "eligible-00"].map((id) => ({
@@ -56,7 +58,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     process.env.FIREBASE_PROJECT_ID = "demo-connecto-discovery";
     t.mock.method(firebaseAuth(), "verifyIdToken", async (token: string) => ({ uid: token, email_verified: true }));
 
-    const browse = (token?: string, page = "1") => GET(new Request(`http://localhost/api/hosts/discover?page=${page}`, {
+    const browse = (token?: string, page = "1", filters = "") => GET(new Request(`http://localhost/api/hosts/discover?page=${page}${filters}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }));
     assert.equal((await browse()).status, 401);
@@ -67,6 +69,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     const result = await first.json();
     assert.equal(result.hosts.length, 20);
     assert.equal(result.nextPage, 2);
+    assert.deepEqual(result.options.locations, [{ state: "Gujarat", district: "Surat" }]);
     assert.deepEqual(result.hosts[0], {
       hostId: "eligible-20", displayName: "eligible-20", bio: "Host bio",
       location: { state: "Gujarat", district: "Surat" }, languages: ["English"],
@@ -74,6 +77,40 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     const last = await (await browse("customer", "2")).json();
     assert.equal(last.nextPage, null);
     assert.deepEqual([...result.hosts, ...last.hosts].map(({ hostId }) => hostId).sort(), eligibleIds);
+
+    const hostId = "eligible-20";
+    await db.collection("categories").insertOne({ id: "friendship", slug: "friendship", label: "Friendship", enabled: true, createdAt });
+    await db.collection("host_profiles").updateOne({ userId: hostId }, { $set: { categoryIds: ["friendship"], ratingCount: 2, ratingSum: 9 } });
+    await db.collection("service_rates").insertMany([
+      { hostId, service: "audio", rateVersion: 2, amountPaise: 750, currency: "INR", unit: "minute", enabled: true, updatedAt: createdAt },
+      { hostId, service: "video", rateVersion: 1, amountPaise: 500, currency: "INR", unit: "minute", enabled: false, updatedAt: createdAt },
+    ]);
+    await db.collection("host_availability").insertOne({ id: "presence", hostId, online: true, chatEnabled: false,
+      audioEnabled: true, videoEnabled: false, lastSeenAt: new Date(), createdAt });
+    const filtered = "&state=gujarat&district=surat&languageId=en&categoryId=friendship&minimumRating=4&service=audio&unit=minute&maxRatePaise=750&availableOnly=true";
+    assert.equal((await browse("customer", "1", "&maxRatePaise=750")).status, 400);
+    const match = await (await browse("customer", "1", filtered)).json();
+    assert.deepEqual(match.hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
+    assert.deepEqual(match.options.categories, [{ id: "friendship", label: "Friendship" }]);
+    assert.deepEqual((await (await browse("customer", "1", "&service=audio&unit=minute&maxRatePaise=749")).json()).hosts, []);
+    assert.deepEqual((await (await browse("customer", "1", "&state=.*")).json()).hosts, []);
+    await db.collection("host_reservations").insertOne({ id: "busy", hostId, customerId: "someone-else", sessionId: "session", expiresAt: new Date(Date.now() + 60_000), createdAt });
+    assert.deepEqual((await (await browse("customer", "1", filtered)).json()).hosts, []);
+
+    const detail = (id: string) => getHost(new Request(`http://localhost/api/hosts/${id}`, {
+      headers: { Authorization: "Bearer customer" },
+    }), { params: Promise.resolve({ hostId: id }) });
+    const profile = await detail(hostId);
+    assert.equal(profile.status, 200);
+    assert.deepEqual(await profile.json(), {
+      ...match.hosts[0], categories: ["Friendship"], rating: 4.5, ratingCount: 2,
+      rates: [{ service: "audio", rateVersion: 2, amountPaise: 750, currency: "INR", unit: "minute", enabled: true }],
+    });
+    assert.equal((await detail("suspended")).status, 404);
+    assert.equal((await detail("other")).status, 404);
+    await db.collection("blocks").insertOne({ blockerId: hostId, blockedId: "customer" });
+    assert.equal((await detail(hostId)).status, 404);
+    assert.deepEqual((await (await browse("customer", "1", "&service=audio")).json()).hosts, []);
   } finally {
     try { await db.dropDatabase(); } finally { await Promise.all([client.close(), closeDatabase()]); }
   }
