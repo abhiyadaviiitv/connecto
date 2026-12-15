@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { initialConsentVersion, validateOnboarding } from "../src/server/modules/onboarding/policy";
+import { developmentConsentVersion, initialConsentVersion, validateOnboarding } from "../src/server/modules/onboarding/policy";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const consent = {
@@ -10,6 +10,20 @@ const consent = {
   processingAccepted: true,
 };
 const input = { birthDate: "2008-12-08", accountType: "customer", consent };
+
+test("development consent records Terms and Privacy Notice with a distinct version and timestamp", () => {
+  const draft = { ...input, consent: { version: developmentConsentVersion, termsAccepted: true, privacyAccepted: true } };
+  assert.deepEqual(validateOnboarding(draft, developmentConsentVersion, now).consent, {
+    version: developmentConsentVersion,
+    policies: ["terms_of_service", "privacy_notice"],
+    acceptedAt: now,
+  });
+  for (const field of ["termsAccepted", "privacyAccepted"]) {
+    assert.throws(() => validateOnboarding({ ...draft, consent: { ...draft.consent, [field]: false } }, developmentConsentVersion, now), {
+      code: "INVALID_ONBOARDING",
+    });
+  }
+});
 
 test("an applicant is eligible on their eighteenth birthday", () => {
   const result = validateOnboarding(input, initialConsentVersion, now);

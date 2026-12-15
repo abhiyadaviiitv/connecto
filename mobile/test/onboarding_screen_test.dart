@@ -3,6 +3,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'development onboarding submits only the two draft acknowledgments',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      OnboardingSubmission? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnboardingScreen(
+            consentVersion: 'connecto-consent-dev-v1',
+            openTerms: () {},
+            openPrivacyPolicy: () {},
+            submit: (value) async {
+              submitted = value;
+              return null;
+            },
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextFormField), '1990-01-01');
+      final continueButton = find.widgetWithText(FilledButton, 'Continue');
+      expect(find.byType(CheckboxListTile), findsNWidgets(2));
+      await tester.tap(find.text('I agree to the Terms of Service'));
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+      expect(submitted, isNull);
+      await tester.tap(find.text('I acknowledge the Privacy Notice'));
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+      expect(submitted?.toJson()['consent'], {
+        'version': 'connecto-consent-dev-v1',
+        'termsAccepted': true,
+        'privacyAccepted': true,
+      });
+    },
+  );
   testWidgets('onboarding requires a valid date and all three consents', (
     tester,
   ) async {

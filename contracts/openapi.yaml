@@ -84,12 +84,14 @@ paths:
                 consent:
                   type: object
                   additionalProperties: false
-                  required: [version, termsAccepted, privacyAccepted, processingAccepted]
+                  required: [version, termsAccepted, privacyAccepted]
                   properties:
                     version: {type: string}
                     termsAccepted: {const: true}
                     privacyAccepted: {const: true}
-                    processingAccepted: {const: true}
+                    processingAccepted:
+                      const: true
+                      description: Required for release consent and omitted for development draft consent.
       responses:
         '201':
           description: Linked account created, with host applicants pending

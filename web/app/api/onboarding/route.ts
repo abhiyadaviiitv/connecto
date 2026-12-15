@@ -1,5 +1,5 @@
 import { verifyFirebaseIdentity } from "../../../src/server/modules/auth/identity";
-import { initialConsentVersion } from "../../../src/server/modules/onboarding/policy";
+import { developmentConsentEnabled, developmentConsentVersion, initialConsentVersion } from "../../../src/server/modules/onboarding/policy";
 import { createOnboardingAccount } from "../../../src/server/modules/onboarding/service";
 import { getDatabase } from "../../../src/server/shared/db";
 import { HttpError, respondToApiError } from "../../../src/server/shared/http-error";
@@ -11,7 +11,8 @@ function publishedPolicy() {
   const version = process.env.ONBOARDING_CONSENT_VERSION;
   const terms = URL.parse(process.env.ONBOARDING_TERMS_URL ?? "");
   const privacy = URL.parse(process.env.ONBOARDING_PRIVACY_URL ?? "");
-  if (version !== initialConsentVersion || terms?.protocol !== "https:" || privacy?.protocol !== "https:" ||
+  const allowed = version === initialConsentVersion || (version === developmentConsentVersion && developmentConsentEnabled());
+  if (!allowed || terms?.protocol !== "https:" || privacy?.protocol !== "https:" ||
     terms.username || terms.password || privacy.username || privacy.password) {
     throw new HttpError(503, "CONSENT_UNAVAILABLE", "Onboarding is unavailable until its policies are published");
   }

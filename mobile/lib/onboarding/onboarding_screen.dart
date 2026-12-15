@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 enum OnboardingAccountType { customer, host }
 
+const _developmentConsentVersion = 'connecto-consent-dev-v1';
+
 class OnboardingSubmission {
   const OnboardingSubmission({
     required this.birthDate,
@@ -20,7 +22,8 @@ class OnboardingSubmission {
       'version': consentVersion,
       'termsAccepted': true,
       'privacyAccepted': true,
-      'processingAccepted': true,
+      if (consentVersion != _developmentConsentVersion)
+        'processingAccepted': true,
     },
   };
 }
@@ -70,8 +73,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _submit() async {
     if (_submitting || _submitted || !_form.currentState!.validate()) return;
-    if (!_termsAccepted || !_privacyAccepted || !_processingAccepted) {
-      setState(() => _error = 'Accept all three required items to continue.');
+    final development = widget.consentVersion == _developmentConsentVersion;
+    if (!_termsAccepted ||
+        !_privacyAccepted ||
+        (!development && !_processingAccepted)) {
+      setState(
+        () => _error = development
+            ? 'Agree to the Terms of Service and acknowledge the Privacy Notice to continue.'
+            : 'Accept all three required items to continue.',
+      );
       return;
     }
 
@@ -107,6 +117,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final development = widget.consentVersion == _developmentConsentVersion;
     final editable = !_submitting && !_submitted;
     return Scaffold(
       appBar: AppBar(title: const Text('Set up your account')),
@@ -163,21 +174,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                     TextButton(
                       onPressed: widget.openPrivacyPolicy,
-                      child: const Text('Read Privacy Policy'),
+                      child: Text(
+                        development
+                            ? 'Read Privacy Notice'
+                            : 'Read Privacy Policy',
+                      ),
                     ),
                   ],
                 ),
               ),
               CheckboxListTile(
-                title: const Text('I accept the Terms of Service'),
+                title: Text(
+                  development
+                      ? 'I agree to the Terms of Service'
+                      : 'I accept the Terms of Service',
+                ),
                 value: _termsAccepted,
                 onChanged: editable
                     ? (value) => setState(() => _termsAccepted = value == true)
                     : null,
               ),
               CheckboxListTile(
-                title: const Text(
-                  'I acknowledge and accept the Privacy Policy',
+                title: Text(
+                  development
+                      ? 'I acknowledge the Privacy Notice'
+                      : 'I acknowledge and accept the Privacy Policy',
                 ),
                 value: _privacyAccepted,
                 onChanged: editable
@@ -185,16 +206,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           setState(() => _privacyAccepted = value == true)
                     : null,
               ),
-              CheckboxListTile(
-                title: const Text(
-                  'I consent to the personal information processing described in the Privacy Policy',
+              if (!development)
+                CheckboxListTile(
+                  title: const Text(
+                    'I consent to the personal information processing described in the Privacy Policy',
+                  ),
+                  value: _processingAccepted,
+                  onChanged: editable
+                      ? (value) =>
+                            setState(() => _processingAccepted = value == true)
+                      : null,
                 ),
-                value: _processingAccepted,
-                onChanged: editable
-                    ? (value) =>
-                          setState(() => _processingAccepted = value == true)
-                    : null,
-              ),
               if (_error case final error?)
                 Semantics(
                   liveRegion: true,
