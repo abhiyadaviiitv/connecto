@@ -109,8 +109,9 @@ class NativeProviders {
       if (token == null)
         throw const SignInFailure('Firebase did not return an ID token.');
       return await client.resolveIdentity(token);
-    } finally {
+    } catch (_) {
       await firebase.signOut();
+      rethrow;
     }
   }
 

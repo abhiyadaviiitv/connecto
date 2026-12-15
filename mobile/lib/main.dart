@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
 import 'brand.dart';
+import 'calls/calls_screen.dart';
+import 'calls/recent_calls.dart';
 import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
@@ -74,6 +76,7 @@ Widget _signedInHome(SignedInAccount account) {
         role: PreviewRole.customer,
         isPreview: false,
         profileToken: profileToken,
+        account: account,
       );
     }
     if (account.role == 'host') {
@@ -81,6 +84,7 @@ Widget _signedInHome(SignedInAccount account) {
         role: PreviewRole.host,
         isPreview: false,
         profileToken: profileToken,
+        account: account,
       );
     }
   }
@@ -140,11 +144,13 @@ class _RoleHome extends StatefulWidget {
     required this.role,
     this.isPreview = true,
     this.profileToken,
+    this.account,
   });
 
   final PreviewRole role;
   final bool isPreview;
   final String? profileToken;
+  final SignedInAccount? account;
 
   @override
   State<_RoleHome> createState() => _RoleHomeState();
@@ -162,15 +168,26 @@ class _RoleHomeState extends State<_RoleHome> {
       appBar: AppBar(
         title: Text(widget.isPreview ? '$title preview' : title),
         actions: [
+          if (widget.account case final account?)
+            IconButton(
+              tooltip: 'Calls',
+              icon: const Icon(Icons.call_outlined),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CallsScreen(account: account),
+                ),
+              ),
+            ),
           if (widget.profileToken case final token?)
             _ProfileButton(token: token, host: !customer),
         ],
       ),
-      body:
-          customer &&
-              selected == 0 &&
-              !widget.isPreview &&
-              widget.profileToken != null
+      body: customer && selected == 1 && widget.account != null
+          ? const RecentCalls()
+          : customer &&
+                selected == 0 &&
+                !widget.isPreview &&
+                widget.profileToken != null
           ? CustomerHome(token: widget.profileToken!)
           : Center(child: Text(selected == 0 ? 'Home' : secondary)),
       bottomNavigationBar: NavigationBar(
