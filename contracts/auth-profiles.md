@@ -5,9 +5,13 @@ Mobile requests use a Firebase ID token in the Authorization header. The backend
 | Proposed endpoint | Request | Response |
 |---|---|---|
 | `GET /api/auth/me` | Bearer token | `{"account":{"id":"user_example","role":"customer","accountStatus":"active","ageVerified":true,"brandIds":["brand_example"]},"onboardingRequired":false}` |
+| `GET /api/onboarding` | No request body | Published consent `version`, `termsUrl` and `privacyUrl` |
+| `POST /api/onboarding` | Bearer token and `{"birthDate":"1990-01-01","accountType":"host","consent":{"version":"connecto-consent-v1.0.0","termsAccepted":true,"privacyAccepted":true,"processingAccepted":true}}` | `201` with the linked account and `onboardingRequired:false` |
 | `GET /api/profiles/me` | Bearer token | `{"userId":"user_example","displayName":"Example","languageIds":["lang_en"],"bio":""}` |
 | `PATCH /api/profiles/me` | `{"displayName":"Example","languageIds":["lang_en"],"bio":"Hello"}` | Updated profile |
 
 Missing or invalid identity returns 401. An authenticated account lacking access returns 403. Invalid profile values return 400. Resolve the profile from the verified token for every request. Role, account status, age verification, brand membership, and host approval are server-managed fields.
 
 The auth endpoint is implemented. Verified identities without a linked Connecto account receive `{"account":null,"onboardingRequired":true}`. A verified Firebase identity alone grants no app role or call eligibility. Profile endpoints are draft contracts. Staff authentication uses a Firebase session cookie and checks for an active admin record in MongoDB. Staff cookie issuance is still pending.
+
+Onboarding records the user's application type and the version and time of each acceptance. The server selects the brand and assigns account status. A host starts pending with a host review. Self-reported DOB is used for the minimum age check and leaves `ageVerified` false. Submissions with a superseded consent version or an already linked identity return `409`.
