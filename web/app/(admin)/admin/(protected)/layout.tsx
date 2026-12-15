@@ -6,7 +6,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     <div className="admin-shell">
       <aside className="admin-sidebar">
         <p>Connecto Admin</p>
-        <nav aria-label="Admin"><Link href="/admin">Overview</Link></nav>
+        <nav aria-label="Admin">
+          <Link href="/admin">Overview</Link>
+          <Link href="/admin/host-reviews">Host applications</Link>
+        </nav>
       </aside>
       <main className="admin-content">{children}</main>
     </div>

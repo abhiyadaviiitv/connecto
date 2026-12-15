@@ -18,8 +18,25 @@ body {
 }
 
 .admin-sidebar a { color: inherit; }
+.admin-sidebar nav { display: grid; gap: .75rem; }
 .admin-content { padding: clamp(1rem, 5vw, 4rem); }
 .admin-login { max-width: 32rem; margin: 12vh auto; padding: 2rem; }
+.admin-login-form { display: grid; gap: 1rem; }
+.admin-login-form input { display: block; box-sizing: border-box; width: 100%; margin-top: .4rem; padding: .5rem; font: inherit; }
+.admin-login-form button { justify-self: start; padding: .5rem 1rem; font: inherit; }
+
+.host-reviews { max-width: 54rem; }
+.host-review-tabs, .host-review-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.host-review-tabs a { color: #43367a; padding: .4rem .7rem; }
+.host-review-tabs [aria-current="page"] { background: #e7e0fa; border-radius: .4rem; font-weight: 600; }
+.host-review-card { background: white; border: 1px solid #ddd9eb; border-radius: .75rem; margin-block: 1rem; padding: 1.25rem; overflow-wrap: anywhere; }
+.host-review-card h2 { margin-top: 0; }
+.host-review-card dl { display: grid; grid-template-columns: minmax(7rem, 10rem) 1fr; gap: .5rem; }
+.host-review-card dt { font-weight: 600; }
+.host-review-card dd { margin: 0; min-width: 0; white-space: pre-wrap; }
+.host-review-form textarea { display: block; box-sizing: border-box; width: 100%; margin-top: .5rem; padding: .5rem; font: inherit; }
+.host-review-actions button { cursor: pointer; padding: .5rem 1rem; font: inherit; }
+.host-review-actions button:disabled { cursor: default; }
 
 @media (max-width: 40rem) {
   .admin-shell { grid-template-columns: 1fr; }
