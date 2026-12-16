@@ -9,6 +9,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <nav aria-label="Admin">
           <Link href="/admin">Overview</Link>
           <Link href="/admin/host-reviews">Host applications</Link>
+          <Link href="/admin/withdrawals">Withdrawals</Link>
         </nav>
       </aside>
       <main className="admin-content">{children}</main>

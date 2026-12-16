@@ -1,0 +1,124 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
+import {
+  addDemoWithdrawal, decideDemoWithdrawal, listWithdrawals,
+  withdrawalDemoEnabled, withdrawalStatus, withdrawalStatuses,
+} from "../../../../../src/server/modules/withdrawals/review";
+import { getDatabase } from "../../../../../src/server/shared/db";
+import { HttpError } from "../../../../../src/server/shared/http-error";
+
+const path = "/admin/withdrawals";
+const statusLabels = {
+  pending: "Pending", approved: "Approved", rejected: "Rejected",
+  processing: "Processing", paid: "Paid", failed: "Failed",
+};
+const messages: Record<string, string> = {
+  saved: "Demo withdrawal updated.",
+  created: "Demo withdrawal added.",
+  INVALID_WITHDRAWAL_DECISION: "Choose a decision and provide a reason when rejecting.",
+  WITHDRAWAL_CONFLICT: "This demo request has changed. Check its current status.",
+  WITHDRAWAL_DEMO_DISABLED: "Demo actions are only available in the development database.",
+  ADMIN_REQUIRED: "An active staff account is required.",
+};
+const dateFormat = new Intl.DateTimeFormat("en-IN", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata",
+});
+const wholeRupees = new Intl.NumberFormat("en-IN");
+
+async function createSample() {
+  "use server";
+  const adminId = await requireAdmin();
+  let result = "created";
+  try {
+    await addDemoWithdrawal(getDatabase(), adminId);
+  } catch (error) {
+    result = error instanceof HttpError ? error.code : "failed";
+  }
+  redirect(`${path}?result=${encodeURIComponent(result)}`);
+}
+
+async function saveDecision(form: FormData) {
+  "use server";
+  const adminId = await requireAdmin();
+  const target = withdrawalStatus.safeParse(form.get("status")).data ?? "pending";
+  let status: typeof target = form.get("status") === "processing" ? "approved" : "pending";
+  let result = "saved";
+  try {
+    await decideDemoWithdrawal(getDatabase(), adminId, {
+      id: form.get("id"), status: form.get("status"), reason: form.get("reason") ?? undefined,
+    });
+    status = target;
+  } catch (error) {
+    result = error instanceof HttpError ? error.code : "failed";
+  }
+  redirect(`${path}?status=${status}&result=${encodeURIComponent(result)}`);
+}
+
+export default async function WithdrawalsPage({ searchParams }: {
+  searchParams: Promise<{ status?: string; page?: string; result?: string }>;
+}) {
+  await requireAdmin();
+  const params = await searchParams;
+  const status = withdrawalStatus.safeParse(params.status).data ?? "pending";
+  const requestedPage = Number(params.page);
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 1000 ? requestedPage : 1;
+  const db = getDatabase();
+  const demoEnabled = withdrawalDemoEnabled(db);
+  const { withdrawals, hasNextPage } = await listWithdrawals(db, status, page);
+  const result = params.result;
+  return (
+    <section className="host-reviews">
+      <h1>Withdrawals</h1>
+      {demoEnabled && <form action={createSample} className="host-review-actions">
+        <button>Add demo request</button>
+      </form>}
+      <nav className="host-review-tabs" aria-label="Withdrawal status">
+        {withdrawalStatuses.map((filter) => (
+          <Link key={filter} href={`${path}?status=${filter}`} aria-current={filter === status ? "page" : undefined}>
+            {statusLabels[filter]}
+          </Link>
+        ))}
+      </nav>
+      {result && <p role={result === "saved" || result === "created" ? "status" : "alert"}>
+        {(Object.hasOwn(messages, result) && messages[result]) || "Could not update the withdrawal. Try again."}
+      </p>}
+      {!withdrawals.length && <p>No {status} withdrawals on this page.</p>}
+      {withdrawals.map((row) => (
+        <article key={row.id} className="host-review-card">
+          <h2>{row.hostName}</h2>
+          <dl>
+            <dt>Amount</dt><dd>₹{wholeRupees.format(Math.floor(row.amountPaise / 100))}.{String(row.amountPaise % 100).padStart(2, "0")}</dd>
+            <dt>Payout method</dt><dd>{row.payoutLabel}</dd>
+            <dt>Status</dt><dd>{statusLabels[row.status]}{row.demo && " · Demo"}</dd>
+            <dt>Requested</dt><dd>{dateFormat.format(row.createdAt)} IST</dd>
+            {row.reviewedAt && <><dt>Reviewed</dt><dd>{dateFormat.format(row.reviewedAt)} IST</dd></>}
+            {row.reason && <><dt>Reason</dt><dd>{row.reason}</dd></>}
+          </dl>
+          {demoEnabled && row.demo && status === "pending" && (
+            <form action={saveDecision} className="host-review-form">
+              <input type="hidden" name="id" value={row.id} />
+              <label>Reason for decision <span>(required for rejection)</span>
+                <textarea name="reason" maxLength={500} rows={3} />
+              </label>
+              <div className="host-review-actions">
+                <button name="status" value="approved">Approve</button>
+                <button name="status" value="rejected">Reject</button>
+              </div>
+            </form>
+          )}
+          {demoEnabled && row.demo && status === "approved" && (
+            <form action={saveDecision} className="host-review-actions">
+              <input type="hidden" name="id" value={row.id} />
+              <button name="status" value="processing">Mark as processing</button>
+            </form>
+          )}
+        </article>
+      ))}
+      {(page > 1 || (hasNextPage && page < 1000)) && <nav className="host-review-tabs" aria-label="Withdrawal pages">
+        {page > 1 && <Link href={`${path}?status=${status}&page=${page - 1}`}>Previous</Link>}
+        {hasNextPage && page < 1000 && <Link href={`${path}?status=${status}&page=${page + 1}`}>Next</Link>}
+      </nav>}
+    </section>
+  );
+}
