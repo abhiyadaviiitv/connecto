@@ -176,7 +176,13 @@ class _RoleHomeState extends State<_RoleHome> {
         index: selected,
         children: [
           HostDashboard(token: token),
-          Center(child: Text(secondary)),
+          const Center(
+            child: ListTile(
+              leading: Icon(Icons.account_balance_wallet_outlined),
+              title: Text('Earnings'),
+              subtitle: Text('Earnings details are coming in a future update.'),
+            ),
+          ),
         ],
       );
     } else if (!widget.isPreview &&

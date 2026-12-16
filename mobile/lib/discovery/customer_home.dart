@@ -114,10 +114,29 @@ class _CustomerHomeState extends State<CustomerHome> {
           ),
           const SizedBox(height: 12),
           if (!_loading && _error == null && _hosts.isEmpty)
-            Text(
-              _filters.isEmpty
-                  ? 'No hosts are available to browse right now.'
-                  : 'No hosts match these filters.',
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.search_off),
+                title: Text(
+                  _filters.isEmpty
+                      ? 'No hosts to browse'
+                      : 'No hosts match these filters',
+                ),
+                subtitle: Text(
+                  _filters.isEmpty
+                      ? 'Pull down to refresh.'
+                      : 'Change your filters to broaden the search.',
+                ),
+                trailing: _filters.isEmpty
+                    ? null
+                    : TextButton(
+                        onPressed: () {
+                          setState(() => _filters = const {});
+                          _load(1);
+                        },
+                        child: const Text('Clear'),
+                      ),
+              ),
             ),
           for (final host in _hosts.values)
             Card(
@@ -131,18 +150,19 @@ class _CustomerHomeState extends State<CustomerHome> {
                     ),
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.person_outline),
+                  ),
+                  title: Text(host.name),
+                  trailing: const Icon(Icons.chevron_right),
+                  subtitle: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        host.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
                       if (host.location.isNotEmpty) Text(host.location),
                       if (host.languages.isNotEmpty)
-                        Text(host.languages.join(' · ')),
+                        Text(host.languages.join(', ')),
                       if (host.bio.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
