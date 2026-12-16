@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../design/connecto_theme.dart';
+
 import 'auth_client.dart';
 import 'native_providers.dart';
 
@@ -109,10 +111,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         'too-many-requests' ||
         'quota-exceeded' => 'Too many SMS requests. Try again later.',
         'operation-not-allowed' => 'Enable Phone sign-in in Firebase.',
-        'app-not-authorized' || 'invalid-app-credential' =>
-          'Firebase could not verify this build. Check its Android signing fingerprints.',
-        'billing-not-enabled' =>
-          'Real SMS requires Firebase billing. Use the configured test number for development.',
+        'app-not-authorized' || 'invalid-app-credential' => 'Firebase could not verify this build. Check its Android signing fingerprints.',
+        'billing-not-enabled' => 'Real SMS requires Firebase billing. Use the configured test number for development.',
         _ => 'Phone verification failed. Check the Firebase configuration and try again.',
       };
     }
@@ -152,6 +152,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
+            ScreenIntro(
+              icon: Icons.phone_android_outlined,
+              title: codeSent ? 'Verification code' : 'Your mobile number',
+            ),
             TextField(
               controller: _phone,
               enabled: !busy && !codeSent,

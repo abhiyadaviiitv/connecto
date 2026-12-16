@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -100,9 +103,10 @@ class _HostDashboardState extends State<HostDashboard>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Availability',
-            style: Theme.of(context).textTheme.headlineSmall,
+          const ScreenIntro(
+            icon: Icons.sensors,
+            title: 'Availability',
+            description: 'Manage when customers can reach you.',
           ),
           if (availability == null && _busy)
             const Padding(

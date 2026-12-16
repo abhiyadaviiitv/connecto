@@ -3,6 +3,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -153,7 +156,9 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _join() => _run(() async {
     final call = _call;
-    if (call == null || call.status != 'accepted') return;
+    if (call == null ||
+        (call.status != 'accepted' && call.status != 'connected'))
+      return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CallRoom(client: _client, call: call),
@@ -176,15 +181,21 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final call = _call;
     final ringing = call?.status == 'ringing';
-    final accepted = call?.status == 'accepted';
+    final accepted = call?.status == 'accepted' || call?.status == 'connected';
     return Scaffold(
       appBar: AppBar(title: const Text('Calls')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          if (call != null) Text('Call status: ${call.status}'),
-          if (call == null)
-            Text(_isHost ? 'Waiting for incoming calls.' : 'No active call.'),
+          ScreenIntro(
+            icon: Icons.call_outlined,
+            title: call != null
+                ? 'Call status: ${call.status}'
+                : 'No active call',
+            description: call == null && _isHost
+                ? 'Waiting for incoming calls.'
+                : null,
+          ),
           if (kDebugMode &&
               widget.request == null &&
               !_isHost &&

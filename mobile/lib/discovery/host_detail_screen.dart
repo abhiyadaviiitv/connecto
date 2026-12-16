@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+import '../design/money.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -111,11 +115,11 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text(
-                  host.name,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                ScreenIntro(
+                  icon: Icons.person_outline,
+                  title: host.name,
+                  description: host.location.isEmpty ? null : host.location,
                 ),
-                if (host.location.isNotEmpty) Text(host.location),
                 if (host.languages.isNotEmpty) Text(host.languages.join(' · ')),
                 if (details.categories.isNotEmpty)
                   Text(details.categories.join(' · ')),
@@ -174,7 +178,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                       _ => 'Chat',
                     }),
                     trailing: Text(
-                      '₹${rate.amountPaise ~/ 100}.${(rate.amountPaise % 100).toString().padLeft(2, '0')} / ${rate.unit}',
+                      '${formatPaise(rate.amountPaise)} / ${rate.unit}',
                     ),
                   ),
               ],

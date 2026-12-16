@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design/connecto_theme.dart';
+
 enum OnboardingAccountType { customer, host }
 
 const _developmentConsentVersion = 'connecto-consent-dev-v1';
@@ -127,8 +129,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const Text('You must be 18 or older to use Connecto.'),
-              const SizedBox(height: 16),
+              const ScreenIntro(
+                icon: Icons.verified_user_outlined,
+                title: 'Age and consent',
+                description: 'You must be 18 or older to use Connecto.',
+              ),
               TextFormField(
                 controller: _birthDate,
                 enabled: editable,

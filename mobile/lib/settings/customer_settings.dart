@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 
@@ -100,6 +103,10 @@ class _CustomerSettingsState extends State<CustomerSettings>
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            const ScreenIntro(
+              icon: Icons.manage_accounts_outlined,
+              title: 'Account preferences',
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person_outline),

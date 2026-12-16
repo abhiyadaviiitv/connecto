@@ -17,11 +17,14 @@
     "test:calls": "tsx --test tests/calls.integration.ts",
     "test:chat": "tsx --test tests/chat-token.test.ts",
     "test:chat:integration": "tsx --test tests/chat-messages.integration.ts",
+    "test:recharge": "tsx --test tests/recharge.integration.ts",
+    "test:billing": "tsx --test tests/connected-call-billing.integration.ts",
     "test:wallet": "tsx --test tests/wallet.integration.ts",
     "test:auth": "tsx --test tests/auth-emulator.integration.ts",
     "db:setup": "tsx scripts/setup-db.ts",
     "db:seed": "tsx scripts/seed-db.ts",
     "worker": "tsx worker/index.ts",
+    "worker:billing": "tsx worker/index.ts --watch-billing",
     "worker:calls": "tsx worker/index.ts --watch-calls"
   },
   "dependencies": {

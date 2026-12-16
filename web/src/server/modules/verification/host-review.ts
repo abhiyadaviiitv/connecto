@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
 import { z } from "zod";
 import { HttpError } from "../../shared/http-error";
+import { deliverNotification } from "../notifications/delivery";
 
 export const reviewStatuses = ["pending", "approved", "rejected"] as const;
 export const hostReviewStatus = z.enum(reviewStatuses);
@@ -51,7 +52,7 @@ export async function decideHostReview(db: Db, adminId: string, reviewId: string
   if (!result.success) throw new HttpError(400, "INVALID_HOST_REVIEW", "Choose a decision and provide a reason when rejecting");
   const { decision, reason } = result.data;
   const now = new Date();
-  return db.client.withSession((session) => session.withTransaction(async () => {
+  const review = await db.client.withSession((session) => session.withTransaction(async () => {
     if (!await db.collection("users").findOne({ id: adminId, role: "admin", accountStatus: "active", isDummy: false }, { session })) {
       throw new HttpError(403, "ADMIN_REQUIRED", "An active staff account is required");
     }
@@ -86,4 +87,14 @@ export async function decideHostReview(db: Db, adminId: string, reviewId: string
     }, { session });
     return { id: reviewId, userId: review.userId, ...changes };
   }));
+  try {
+    const host = await db.collection<{ brandIds: string[] }>("users").findOne(
+      { id: review.userId },
+      { projection: { brandIds: 1 } },
+    );
+    if (host) await deliverNotification(db, review.userId, host.brandIds, "host_review");
+  } catch {
+    console.warn("Host review notification delivery failed");
+  }
+  return review;
 }

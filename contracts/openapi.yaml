@@ -551,6 +551,139 @@ paths:
           description: An active, verified customer account is required
         '503':
           description: A backend dependency is unavailable
+  /wallet/recharge-packages:
+    get:
+      operationId: listRechargePackages
+      summary: List enabled INR recharge packages for the active customer's brands
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Packages with label, brandId, pricePaise, creditPaise, bonusPaise, currency, and sandbox availability
+        '401':
+          description: Firebase token required
+        '403':
+          description: Active customer account required
+  /wallet/recharge-orders:
+    get:
+      operationId: getLatestSandboxRechargeOrder
+      summary: Read the active customer's latest development recharge order
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Latest order or null
+    post:
+      operationId: createSandboxRechargeOrder
+      summary: Create or replay a simulated development recharge order
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{8,128}
+  securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: connecto_admin_session
+    firebaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    HostAvailability:
+      type: object
+      required: [online, chatEnabled, audioEnabled, videoEnabled, canGoOnline, status]
+      properties:
+        online: {type: boolean, description: Stored online preference}
+        chatEnabled: {type: boolean}
+        audioEnabled: {type: boolean}
+        videoEnabled: {type: boolean}
+        canGoOnline: {type: boolean}
+        status: {enum: [offline, online, available, busy]}
+    DiscoveryOption:
+      type: object
+      required: [id, label]
+      properties:
+        id: {type: string}
+        label: {type: string}
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [packageId, pricePaise, creditPaise, bonusPaise]
+              properties:
+                packageId: {type: string}
+                pricePaise: {type: integer, minimum: 1}
+                creditPaise: {type: integer, minimum: 1}
+                bonusPaise: {type: integer, minimum: 0}
+      responses:
+        '201':
+          description: Pending sandbox order created
+        '200':
+          description: Same sandbox order replayed
+        '400':
+          description: Invalid quote or idempotency key
+        '401':
+          description: Firebase token required
+        '403':
+          description: Active customer account required
+        '404':
+          description: Package unavailable for this customer
+        '409':
+          description: Displayed amount changed or request key conflicts
+        '503':
+          description: Development sandbox or a dependency is unavailable
+  /wallet/recharge-orders/{orderId}/simulate:
+    post:
+      operationId: simulateRechargeResult
+      summary: Apply a simulated payment result to the customer's pending development order
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties:
+                outcome: {enum: [paid, failed]}
+      responses:
+        '200':
+          description: Saved or replayed sandbox result
+        '403':
+          description: Active customer account required
+        '404':
+          description: Recharge order unavailable for this customer
+        '409':
+          description: Order already has a different result
+        '503':
+          description: Sandbox verification is unavailable
 components:
   securitySchemes:
     adminSession:

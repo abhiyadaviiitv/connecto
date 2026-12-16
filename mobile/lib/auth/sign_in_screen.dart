@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../notifications/device_notifications.dart';
 import '../onboarding/onboarding_screen.dart';
 import 'auth_client.dart';
 import 'native_providers.dart';
@@ -29,6 +33,7 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       await _presentAccount(account);
     } finally {
+      await DeviceNotifications.instance.stop();
       final firebase = await NativeProviders.auth();
       await firebase.signOut();
     }
@@ -169,6 +174,12 @@ class _SignInScreenState extends State<SignInScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
+                ScreenIntro(
+                  icon: Icons.lock_outline,
+                  title: _creatingAccount
+                      ? 'Your email account'
+                      : 'Welcome back',
+                ),
                 TextFormField(
                   controller: _email,
                   enabled: !_busy,
@@ -179,6 +190,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ? null
                       : 'Enter your email.',
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _password,
                   enabled: !_busy,

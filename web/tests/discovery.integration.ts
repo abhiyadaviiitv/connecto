@@ -104,6 +104,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     assert.equal(profile.status, 200);
     assert.deepEqual(await profile.json(), {
       ...match.hosts[0], categories: ["Friendship"], rating: 4.5, ratingCount: 2,
+      brandId: "shared", brandIds: ["shared"], availableServices: [],
       rates: [{ service: "audio", rateVersion: 2, amountPaise: 750, currency: "INR", unit: "minute", enabled: true }],
     });
     assert.equal((await detail("suspended")).status, 404);

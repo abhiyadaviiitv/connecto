@@ -17,7 +17,7 @@ export const callAction = z.enum(["accept", "decline", "end"]);
 
 type RequestCall = z.infer<typeof callRequest>;
 type Action = z.infer<typeof callAction>;
-type Status = "ringing" | "accepted" | "rejected" | "cancelled" | "missed" | "failed";
+type Status = "ringing" | "accepted" | "connected" | "completed" | "rejected" | "cancelled" | "missed" | "failed";
 type Price = {
   amountPaise: number;
   currency: "INR";
@@ -37,6 +37,9 @@ type Call = Omit<RequestCall, "rateVersion"> & {
   connectedSeconds: number;
   createdAt: Date;
   endedAt?: Date;
+  connectedAt?: Date;
+  rtcEndedAt?: Date;
+  rtcPresence?: Record<string, { sequence: number; at: Date; joined: boolean }>;
   endReason?: string;
 };
 type Reservation = { id: string; hostId: string; customerId: string; sessionId: string; expiresAt: Date; createdAt: Date };
@@ -68,11 +71,11 @@ async function event(db: Db, session: ClientSession, call: Call, operationId: st
 async function expire(db: Db, session: ClientSession, reservation: Reservation, now: Date) {
   if (reservation.expiresAt > now) return false;
   const status = await calls(db).findOne({ id: reservation.sessionId }, { session, projection: { status: 1 } });
-  if (!status || (status.status !== "ringing" && status.status !== "accepted")) return false;
-  const nextStatus = status.status === "ringing" ? "missed" : "failed";
+  if (!status || (status.status !== "ringing" && status.status !== "accepted" && status.status !== "connected")) return false;
+  const nextStatus = status.status === "ringing" ? "missed" : status.status === "connected" ? "completed" : "failed";
   const call = await calls(db).findOneAndUpdate(
     { id: reservation.sessionId, status: status.status },
-    { $set: { status: nextStatus, endedAt: now, endReason: "timeout", updatedAt: now } },
+    { $set: { status: nextStatus, endedAt: nextStatus === "completed" ? reservation.expiresAt : now, endReason: "timeout", updatedAt: now } },
     { session, returnDocument: "after" },
   );
   if (!call) return false;
@@ -209,7 +212,7 @@ export async function getRtcRoomAccess(db: Db, actor: Account, callId: string) {
   const access = await db.client.withSession((session) => session.withTransaction(async () => {
     const now = new Date();
     const call = await getParticipantCall(db, session, actor, callId, now);
-    if (call.status !== "accepted") return null;
+    if (call.status !== "accepted" && call.status !== "connected") return null;
 
     const reservation = await reservations(db).findOne({
       sessionId: call.id, hostId: call.hostId, customerId: call.customerId,
@@ -243,7 +246,7 @@ export async function getActiveCall(db: Db, actor: Account) {
     );
     if (!reservation) return null;
     const call = await getParticipantCall(db, session, actor, reservation.sessionId, new Date());
-    return call.status === "ringing" || call.status === "accepted" ? asResponse(call) : null;
+    return call.status === "ringing" || call.status === "accepted" || call.status === "connected" ? asResponse(call) : null;
   }));
 }
 
@@ -257,12 +260,12 @@ export async function updateCall(db: Db, actor: Account, callId: string, action:
     const previous = await db.collection("session_events").findOne(
       { sessionId: callId, operationId: action, actorId: actor.id }, { session },
     );
-    if (previous || call.status === "missed" || call.status === "failed") return asResponse(call);
-    const canEnd = call.status === "accepted" || (call.status === "ringing" && actor.role === "customer");
+    if (previous || call.status === "missed" || call.status === "failed" || (action === "end" && call.status === "completed")) return asResponse(call);
+    const canEnd = call.status === "connected" || call.status === "accepted" || (call.status === "ringing" && actor.role === "customer");
     if (action === "end" ? !canEnd : call.status !== "ringing") {
       throw new HttpError(409, "INVALID_CALL_STATE", "This action is unavailable in the current call state");
     }
-    const status = action === "accept" ? "accepted" : action === "decline" ? "rejected" : "cancelled";
+    const status = action === "accept" ? "accepted" : action === "decline" ? "rejected" : call.status === "connected" ? "completed" : "cancelled";
     const terminalFields = status === "accepted" ? {} : { endedAt: now, endReason: action };
     const updated = await calls(db).findOneAndUpdate(
       { id: callId, status: call.status },
@@ -280,5 +283,40 @@ export async function updateCall(db: Db, actor: Account, callId: string, action:
     }
     await event(db, session, updated, action, now, actor.id);
     return asResponse(updated);
+  }));
+}
+
+export async function recordRtcPresence(
+  db: Db, id: string, uid: 101 | 102, sequence: number, at: Date, joined: boolean,
+) {
+  return db.client.withSession((session) => session.withTransaction(async () => {
+    const call = await calls(db).findOne({ id, status: { $in: ["accepted", "connected", "completed"] } }, { session });
+    if (!call || at < call.createdAt || call.rtcEndedAt) return;
+    if (call.status === "completed" && (joined || !call.connectedAt)) return;
+
+    const prior = call.rtcPresence?.[uid];
+    if (prior && prior.sequence >= sequence) return;
+    const presence: NonNullable<Call["rtcPresence"]> = { ...call.rtcPresence, [uid]: { sequence, at, joined } };
+    if (!joined && call.connectedAt) {
+      const confirmedEnd = new Date(Math.min(at.getTime(), call.endedAt?.getTime() ?? at.getTime()));
+      const bothLeft = presence[101]?.joined === false && presence[102]?.joined === false;
+      await calls(db).updateOne({ id }, {
+        $set: { status: "completed", endedAt: confirmedEnd, ...(bothLeft ? { rtcEndedAt: confirmedEnd } : {}), endReason: call.endReason ?? "rtc_left", rtcPresence: presence },
+      }, { session });
+      await reservations(db).deleteOne({ sessionId: id }, { session });
+      return;
+    }
+
+    const customer = presence[101];
+    const host = presence[102];
+    if (call.status === "accepted" && customer?.joined && host?.joined) {
+      const connectedAt = new Date(Math.max(customer.at.getTime(), host.at.getTime()));
+      const reservation = await reservations(db).findOne({ sessionId: id, expiresAt: { $gt: connectedAt } }, { session });
+      if (!reservation) return;
+      const nextDueAt = new Date(connectedAt.getTime() + call.priceSnapshot.billingIncrementSeconds * 1000);
+      await calls(db).updateOne({ id }, { $set: { status: "connected", rtcPresence: presence, connectedAt, nextDueAt } }, { session });
+      return;
+    }
+    await calls(db).updateOne({ id }, { $set: { rtcPresence: presence } }, { session });
   }));
 }

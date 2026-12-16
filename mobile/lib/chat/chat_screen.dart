@@ -5,6 +5,9 @@ import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -83,6 +86,10 @@ class _ChatInboxState extends State<ChatInbox> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const ScreenIntro(
+              icon: Icons.chat_bubble_outline,
+              title: 'Conversations',
+            ),
             if (isCustomer && widget.account.brandIds.isNotEmpty) ...[
               TextField(
                 controller: _host,
@@ -403,7 +410,10 @@ class _ChatThreadState extends State<ChatThread> {
             if (_error case final error?)
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(error, style: TextStyle(color: colors.error)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(error, style: TextStyle(color: colors.error)),
+                ),
               ),
             Expanded(
               child: messages.isEmpty && _started
@@ -440,7 +450,14 @@ class _ChatThreadState extends State<ChatThread> {
                             ),
                             child: message.text == null
                                 ? _image(message)
-                                : Text(message.text!),
+                                : Text(
+                                    message.text!,
+                                    style: TextStyle(
+                                      color: message.mine
+                                          ? colors.onPrimaryContainer
+                                          : colors.onSurface,
+                                    ),
+                                  ),
                           ),
                         );
                       },
@@ -457,8 +474,8 @@ class _ChatThreadState extends State<ChatThread> {
                 child: Text('Sending…'),
               )
             else if (_pending != null)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
                 children: [
                   TextButton(
                     onPressed: _busy ? null : () => _send(_pending!),

@@ -14,12 +14,15 @@ class CallSession {
   CallSession.fromJson(Map<String, dynamic> data)
     : id = data['id'] as String,
       status = data['status'] as String,
+      endReason = data['endReason'] as String?,
       service = data['service'] as String;
 
   final String id;
   final String status;
+  final String? endReason;
   final String service;
-  bool get active => status == 'ringing' || status == 'accepted';
+  bool get active =>
+      status == 'ringing' || status == 'accepted' || status == 'connected';
 }
 
 class RoomCredentials {

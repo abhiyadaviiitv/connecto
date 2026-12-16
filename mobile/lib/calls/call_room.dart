@@ -205,7 +205,9 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
       if (!call.active && !_closing) {
         await _leave(
           endCall: false,
-          message: call.status == 'failed'
+          message: call.endReason == 'insufficient_balance'
+              ? 'The call ended because the paid balance ran out.'
+              : call.status == 'failed'
               ? 'The call timed out.'
               : 'The call ended.',
         );
@@ -298,39 +300,61 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
           title: Text(_isVideo ? 'Video call' : 'Audio call'),
           automaticallyImplyLeading: false,
         ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_isVideo &&
-                  !_closing &&
-                  engine != null &&
-                  connection != null &&
-                  remoteUid != null)
-                Flexible(
-                  child: AspectRatio(
-                    aspectRatio: 3 / 4,
-                    child: AgoraVideoView(
-                      controller: VideoViewController.remote(
-                        rtcEngine: engine,
-                        canvas: VideoCanvas(uid: remoteUid),
-                        connection: connection,
+        body: SafeArea(
+          minimum: const EdgeInsets.all(16),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_isVideo &&
+                    !_closing &&
+                    engine != null &&
+                    connection != null &&
+                    remoteUid != null)
+                  Flexible(
+                    child: AspectRatio(
+                      aspectRatio: 3 / 4,
+                      child: AgoraVideoView(
+                        controller: VideoViewController.remote(
+                          rtcEngine: engine,
+                          canvas: VideoCanvas(uid: remoteUid),
+                          connection: connection,
+                        ),
                       ),
                     ),
                   ),
+                if (!_isVideo || remoteUid == null)
+                  CircleAvatar(
+                    radius: 30,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .primaryContainer,
+                    child: Icon(
+                      _isVideo ? Icons.videocam_outlined : Icons.call_outlined,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_status, textAlign: TextAlign.center),
                 ),
-              Text(_status),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: _joined && !_closing ? _toggleMute : null,
-                icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                label: Text(_muted ? 'Unmute' : 'Mute'),
-              ),
-              FilledButton(
-                onPressed: _closing ? null : () => _leave(endCall: true),
-                child: const Text('End call'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _joined && !_closing ? _toggleMute : null,
+                  icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                  label: Text(_muted ? 'Unmute' : 'Mute'),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
+                  onPressed: _closing ? null : () => _leave(endCall: true),
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('End call'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

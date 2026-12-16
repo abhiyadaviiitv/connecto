@@ -51,11 +51,12 @@ export default async function AdminLogin({ searchParams }: { searchParams: Promi
   const { failed } = await searchParams;
   return (
     <main className="admin-login">
-      <h1>Connecto Admin sign-in</h1>
+      <div className="admin-brand"><span aria-hidden="true">C</span> Connecto Admin</div>
+      <h1>Staff sign-in</h1>
       {enabled ? (
         <form action={signIn} className="admin-login-form">
-          <label>Test staff email <input name="email" type="email" autoComplete="username" required /></label>
-          <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+          <label>Test staff email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+          <label>Password <input name="password" type="password" autoComplete="current-password" maxLength={4096} required /></label>
           {failed && <p role="alert">Could not sign in with this test staff account.</p>}
           <button type="submit">Sign in</button>
         </form>
