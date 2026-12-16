@@ -9,6 +9,7 @@ const links = [
   { href: "/admin/withdrawals", label: "Withdrawals" },
   { href: "/admin/pricing", label: "Pricing" },
   { href: "/admin/payments", label: "Payments" },
+  { href: "/admin/reconciliation", label: "Reconciliation" },
 ];
 
 export default function AdminNav() {

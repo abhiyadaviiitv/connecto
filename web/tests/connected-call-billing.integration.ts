@@ -5,6 +5,7 @@ import { MongoClient } from "mongodb";
 import { billConnectedSession, billDueSessions, endUnaffordableCalls } from "../src/server/modules/billing/connected-calls";
 import { getEarningsStatement, holdEarnings, releaseHold, settleHold } from "../src/server/modules/billing/earnings";
 import { decideWithdrawal } from "../src/server/modules/withdrawals/review";
+import { reconcileCallCharges } from "../src/server/modules/billing/reconciliation";
 import { getWalletBalance } from "../src/server/modules/wallet/ledger";
 import { completeSandboxOrder, createSandboxOrder } from "../src/server/modules/payments/recharge";
 import { recordRtcPresence } from "../src/server/modules/sessions/calls";
@@ -135,6 +136,7 @@ test("connected call billing uses the saved rate and commits each elapsed increm
     assert.equal(statement.availablePaise, 65);
     assert.equal(statement.heldPaise, 0);
     assert.equal(statement.paidOutPaise, 330);
+    assert.deepEqual(await reconcileCallCharges(db), { entries: 3, charges: 790, host: 395, platform: 395, mismatches: 0 });
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }
