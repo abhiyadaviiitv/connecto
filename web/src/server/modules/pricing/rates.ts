@@ -16,8 +16,8 @@ const rateDocument = z.object({
 
 type RateDocument = z.infer<typeof rateDocument>;
 
-export async function getEnabledHostRates(hostId: string) {
-  const documents = await getDatabase()
+export async function getEnabledHostRates(hostId: string, db = getDatabase()) {
+  const documents = await db
     .collection<RateDocument>("service_rates")
     .find({ hostId, enabled: true })
     .sort({ service: 1 })

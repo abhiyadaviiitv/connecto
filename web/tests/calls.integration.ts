@@ -4,14 +4,16 @@ import test from "node:test";
 import { MongoClient } from "mongodb";
 import type { Account } from "../src/server/modules/auth/identity";
 import { expireDueCalls, getActiveCall, getCall, getRtcRoomAccess, requestCall, updateCall } from "../src/server/modules/sessions/calls";
+import { listAdminRates, updateApprovedRate } from "../src/server/modules/pricing/admin-rates";
+import { getEnabledHostRates } from "../src/server/modules/pricing/rates";
 import { schema } from "../src/server/shared/schema";
 import { getCallHistory, historyQuery } from "../src/server/modules/sessions/history";
 
 test("call requests, ownership, expiry, and reservation races", async () => {
-  const client = new MongoClient("mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true", {
+  const client = new MongoClient(process.env.CALLS_TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true", {
     serverSelectionTimeoutMS: 3_000,
   });
-  const db = client.db(`connecto_test_${randomUUID().replaceAll("-", "")}`);
+  const db = client.db(`ct_calls_${randomUUID().replaceAll("-", "").slice(0, 24)}`);
   const brandId = "brand";
   const hostId = "host";
   const actor = (id: string, role: Account["role"]): Account =>
@@ -24,7 +26,7 @@ test("call requests, ownership, expiry, and reservation races", async () => {
   try {
     for (const name of [
       "users", "host_profiles", "brands", "blocks", "host_availability", "service_rates",
-      "rate_rules", "revenue_share_rules", "interaction_sessions", "host_reservations", "session_events",
+      "rate_rules", "revenue_share_rules", "interaction_sessions", "host_reservations", "session_events", "audit_events",
     ] as const) {
       const { validator, indexes } = schema[name];
       await db.createCollection(name, { validator });
@@ -125,6 +127,24 @@ test("call requests, ownership, expiry, and reservation races", async () => {
     assert.ok(second.calls.length > 0);
     assert.ok(second.calls.every((row) => row.customerId === loser.id && row.id !== first.calls[0].id));
     assert.ok(!historyQuery.safeParse({ cursor: "broken", limit: "51" }).success);
+    await db.collection("users").insertOne({ ...actor("admin", "admin"), displayName: "Admin", isDummy: false, createdAt: now });
+    const revision = { hostId, service: "video", amountPaise: 850, rateVersion: 1 };
+    await assert.rejects(updateApprovedRate(db, winner.id, revision), { code: "ADMIN_REQUIRED" });
+    await assert.rejects(updateApprovedRate(db, "admin", { ...revision, amountPaise: 1501 }), { code: "RATE_OUT_OF_RANGE" });
+    assert.equal((await listAdminRates(db, 1))[0]?.amountPaise, 700);
+    const updates = await Promise.allSettled([
+      updateApprovedRate(db, "admin", revision), updateApprovedRate(db, "admin", revision),
+    ]);
+    assert.equal(updates.filter(result => result.status === "fulfilled").length, 1);
+    assert.ok(updates.some(result => result.status === "rejected" && result.reason.code === "RATE_CHANGED"));
+    assert.equal((await listAdminRates(db, 1))[0]?.amountPaise, 850);
+    assert.equal((await getEnabledHostRates(hostId, db))[0]?.amountPaise, 850);
+    assert.equal((await getCall(db, winner, call.id)).priceSnapshot.amountPaise, 700);
+    await assert.rejects(requestCall(db, winner, request, "stale-rate"), { code: "RATE_CHANGED" });
+    const priced = await requestCall(db, winner, { ...request, rateVersion: 2 }, "new-rate");
+    assert.equal(priced.call.priceSnapshot.amountPaise, 850);
+    assert.equal(priced.call.priceSnapshot.rateVersion, 2);
+    assert.equal(await db.collection("audit_events").countDocuments({ action: "service_rate_updated", actorId: "admin" }), 1);
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }
