@@ -110,15 +110,31 @@ class _HostDashboardState extends State<HostDashboard>
               child: Center(child: CircularProgressIndicator()),
             ),
           if (availability != null) ...[
-            Text(
-              _error == null
-                  ? switch (availability.status) {
-                      'available' => 'Available',
-                      'busy' => 'Busy',
-                      'online' => 'Online · No services enabled',
-                      _ => 'Offline',
-                    }
-                  : 'Status unavailable',
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                avatar: Icon(
+                  _error != null
+                      ? Icons.info_outline
+                      : switch (availability.status) {
+                          'available' => Icons.check_circle_outline,
+                          'busy' => Icons.schedule,
+                          'online' => Icons.check_circle_outline,
+                          _ => Icons.pause_circle_outline,
+                        },
+                  size: 18,
+                ),
+                label: Text(
+                  _error == null
+                      ? switch (availability.status) {
+                          'available' => 'Available',
+                          'busy' => 'Busy',
+                          'online' => 'Online · No services enabled',
+                          _ => 'Offline',
+                        }
+                      : 'Status unavailable',
+                ),
+              ),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -137,13 +153,29 @@ class _HostDashboardState extends State<HostDashboard>
             ),
             const Divider(),
             Text('Services', style: Theme.of(context).textTheme.titleMedium),
-            for (final (label, key, enabled) in [
-              ('Chat', 'chatEnabled', availability.chat),
-              ('Audio calls', 'audioEnabled', availability.audio),
-              ('Video calls', 'videoEnabled', availability.video),
+            for (final (label, icon, key, enabled) in [
+              (
+                'Chat',
+                Icons.chat_bubble_outline,
+                'chatEnabled',
+                availability.chat,
+              ),
+              (
+                'Audio calls',
+                Icons.call_outlined,
+                'audioEnabled',
+                availability.audio,
+              ),
+              (
+                'Video calls',
+                Icons.videocam_outlined,
+                'videoEnabled',
+                availability.video,
+              ),
             ])
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                secondary: Icon(icon),
                 title: Text(label),
                 value: enabled,
                 onChanged: _busy
