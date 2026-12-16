@@ -83,6 +83,12 @@ class HostAvailability {
   final String status;
 }
 
+typedef NotificationPreferences = ({
+  bool calls,
+  bool messages,
+  bool promotions,
+});
+
 class AuthClient {
   AuthClient(this._client);
 
@@ -130,6 +136,42 @@ class AuthClient {
       return SignedInAccount(null, null, onboardingToken: token);
     }
     return _linkedAccount(account, token);
+  }
+
+  Future<NotificationPreferences> notificationPreferences(
+    String token, {
+    Map<String, bool>? changes,
+  }) async {
+    final uri = endpoint('/api/customers/me/notification-preferences');
+    final headers = {'Authorization': 'Bearer $token'};
+    final request = changes == null
+        ? _client.get(uri, headers: headers)
+        : _client.patch(
+            uri,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(changes),
+          );
+    final response = await request.timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 200 &&
+        data['calls'] is bool &&
+        data['messages'] is bool &&
+        data['promotions'] is bool) {
+      return (
+        calls: data['calls'] as bool,
+        messages: data['messages'] as bool,
+        promotions: data['promotions'] as bool,
+      );
+    }
+    if (response.statusCode == 401)
+      throw const SignInFailure(
+        'Your sign-in expired. Go back and sign in again.',
+      );
+    throw SignInFailure(
+      changes == null
+          ? 'Could not load notification preferences.'
+          : 'Could not save notification preferences.',
+    );
   }
 
   Future<HostAvailability> hostAvailability(

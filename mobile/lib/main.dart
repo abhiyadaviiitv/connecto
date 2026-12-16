@@ -11,6 +11,7 @@ import 'chat/chat_screen.dart';
 import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
+import 'settings/customer_settings.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
 
@@ -190,6 +191,8 @@ class _RoleHomeState extends State<_RoleHome> {
         selected == 0 &&
         widget.account != null) {
       body = CustomerHome(token: token, account: widget.account!);
+    } else if (customer && selected == 1 && widget.account != null) {
+      body = const RecentCalls();
     } else {
       body = Center(child: Text(selected == 0 ? 'Home' : secondary));
     }
@@ -221,7 +224,18 @@ class _RoleHomeState extends State<_RoleHome> {
               ),
             ),
           if (widget.profileToken case final token?)
-            _ProfileButton(token: token, host: !customer),
+            if (customer)
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CustomerSettings(token: token),
+                  ),
+                ),
+              )
+            else
+              _ProfileButton(token: token, host: true),
         ],
       ),
       body: body,
