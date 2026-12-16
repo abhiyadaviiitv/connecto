@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { setTimeout as delay } from "node:timers/promises";
+import { billDueSessions, endUnaffordableCalls } from "../src/server/modules/billing/connected-calls";
 import { checkDatabase } from "../src/server/modules/health/service";
 import { expireDueCalls } from "../src/server/modules/sessions/calls";
 import { closeDatabase, getDatabase } from "../src/server/shared/db";
@@ -12,16 +13,30 @@ process.once("SIGTERM", requestStop);
 try {
   await checkDatabase();
   console.info("Worker database check passed.");
-  if (process.argv.includes("--watch-calls")) {
-    console.info("Call expiry worker started.");
+  const watchCalls = process.argv.includes("--watch-calls");
+  const watchBilling = process.argv.includes("--watch-billing");
+  const database = getDatabase();
+  if (watchBilling && database.databaseName !== "connecto_dev") {
+    console.error("The billing worker requires the development database.");
+    process.exitCode = 1;
+  } else if (watchCalls || watchBilling) {
+    console.info(watchBilling ? "Development billing worker started." : "Call expiry worker started.");
     while (!stop.signal.aborted) {
       try {
-        const expired = await expireDueCalls(getDatabase());
-        if (expired > 0) console.info(`Expired ${expired} overdue call(s).`);
+        if (watchCalls) {
+          const expired = await expireDueCalls(database);
+          if (expired > 0) console.info(`Expired ${expired} overdue call(s).`);
+        }
+        if (watchBilling) {
+          const now = new Date();
+          await endUnaffordableCalls(database, now);
+          const result = await billDueSessions(database, now, true);
+          if (result.processed || result.insufficient || result.failed) console.info("Billing pass", result);
+        }
       } catch {
-        if (!stop.signal.aborted) console.error("Could not expire calls; will retry.");
+        if (!stop.signal.aborted) console.error("Worker pass failed. It will retry.");
       }
-      await delay(1_000, undefined, { signal: stop.signal }).catch((error: unknown) => {
+      await delay(watchBilling ? 5_000 : 1_000, undefined, { signal: stop.signal }).catch((error: unknown) => {
         if (!stop.signal.aborted) throw error;
       });
     }

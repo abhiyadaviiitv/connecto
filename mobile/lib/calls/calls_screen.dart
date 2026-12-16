@@ -156,7 +156,9 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _join() => _run(() async {
     final call = _call;
-    if (call == null || call.status != 'accepted') return;
+    if (call == null ||
+        (call.status != 'accepted' && call.status != 'connected'))
+      return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CallRoom(client: _client, call: call),
@@ -179,7 +181,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final call = _call;
     final ringing = call?.status == 'ringing';
-    final accepted = call?.status == 'accepted';
+    final accepted = call?.status == 'accepted' || call?.status == 'connected';
     return Scaffold(
       appBar: AppBar(title: const Text('Calls')),
       body: ListView(

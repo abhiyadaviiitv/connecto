@@ -205,7 +205,9 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
       if (!call.active && !_closing) {
         await _leave(
           endCall: false,
-          message: call.status == 'failed'
+          message: call.endReason == 'insufficient_balance'
+              ? 'The call ended because the paid balance ran out.'
+              : call.status == 'failed'
               ? 'The call timed out.'
               : 'The call ended.',
         );

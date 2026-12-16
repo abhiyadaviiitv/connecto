@@ -15,7 +15,7 @@ import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
 import 'settings/customer_settings.dart';
-import 'wallet/customer_wallet.dart';
+import 'wallet/recharge_screen.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
 
@@ -265,7 +265,7 @@ class _RoleHomeState extends State<_RoleHome> {
             (
               label: 'Wallet',
               icon: Icons.account_balance_wallet_outlined,
-              builder: (_) => const CustomerWallet(),
+              builder: (_) => const RechargeScreen(),
             ),
         ];
     final Widget body;
@@ -276,18 +276,7 @@ class _RoleHomeState extends State<_RoleHome> {
         index: selected,
         children: [
           HostDashboard(token: token),
-          if (kDebugMode)
-            const HostEarnings()
-          else
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: ScreenIntro(
-                icon: Icons.account_balance_wallet_outlined,
-                title: 'Earnings unavailable',
-                description:
-                    'Host earnings and withdrawals are not available yet.',
-              ),
-            ),
+          HostEarnings(live: !widget.isPreview),
         ],
       );
     } else if (!widget.isPreview &&

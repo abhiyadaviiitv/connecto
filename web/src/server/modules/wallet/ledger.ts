@@ -1,5 +1,5 @@
-﻿import { randomUUID } from "node:crypto";
-import { MongoServerError, type Db } from "mongodb";
+import { randomUUID } from "node:crypto";
+import { MongoServerError, type ClientSession, type Db } from "mongodb";
 import { z } from "zod";
 import { HttpError } from "../../shared/http-error";
 
@@ -73,7 +73,7 @@ function replay(entry: LedgerEntry, operation: Operation) {
 
 // Trusted server-side callers supply a stable operation ID, such as an approved
 // payment reference. The wallet snapshot and ledger entry commit together.
-export async function applyWalletOperation(db: Db, userId: string, input: Operation) {
+export async function applyWalletOperation(db: Db, userId: string, input: Operation, transaction?: ClientSession) {
   const operation = validateOperation(input);
   const wallets = db.collection<Wallet>("wallets");
   const ledger = db.collection<LedgerEntry>("wallet_ledger_entries");
@@ -82,7 +82,7 @@ export async function applyWalletOperation(db: Db, userId: string, input: Operat
   const newWalletId = randomUUID();
   const entryId = randomUUID();
 
-  const apply = () => db.client.withSession((session) => session.withTransaction(async () => {
+  const write = async (session: ClientSession) => {
     const options = { session, projection: { _id: 0 } };
     const owner = await db.collection("users").findOne({ id: userId, role: "customer", isDummy: false }, options);
     if (!owner) throw new HttpError(404, "WALLET_OWNER_NOT_FOUND", "Wallet owner unavailable");
@@ -107,7 +107,9 @@ export async function applyWalletOperation(db: Db, userId: string, input: Operat
     const entry = { ...operation, id: entryId, walletId, createdAt };
     await ledger.insertOne({ ...entry }, { session });
     return { entry, applied: true };
-  }));
+  };
+  if (transaction) return write(transaction);
+  const apply = () => db.client.withSession((session) => session.withTransaction(() => write(session)));
 
   try {
     return await apply();

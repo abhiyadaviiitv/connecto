@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ClientSession, Db } from "mongodb";
 import { z } from "zod";
+import { releaseHold, settleHold } from "../billing/earnings";
 import { HttpError } from "../../shared/http-error";
 
 export const withdrawalStatuses = ["pending", "approved", "rejected", "processing", "paid", "failed"] as const;
@@ -67,8 +68,8 @@ export async function listWithdrawals(db: Db, status: Status, page: number) {
   };
 }
 
-async function requireDemoAdmin(db: Db, adminId: string, session: ClientSession) {
-  if (!withdrawalDemoEnabled(db)) {
+async function requireWithdrawalAdmin(db: Db, adminId: string, session: ClientSession, demo = true) {
+  if (demo && !withdrawalDemoEnabled(db)) {
     throw new HttpError(403, "WITHDRAWAL_DEMO_DISABLED", "Demo actions are only available in development");
   }
   const staff = await db.collection("users").findOne(
@@ -92,7 +93,7 @@ async function audit(db: Db, session: ClientSession, adminId: string, id: string
 
 export async function addDemoWithdrawal(db: Db, adminId: string) {
   return db.client.withSession((session) => session.withTransaction(async () => {
-    await requireDemoAdmin(db, adminId, session);
+    await requireWithdrawalAdmin(db, adminId, session);
     const id = randomUUID();
     const createdAt = new Date();
     await db.collection<Withdrawal>("withdrawal_requests").insertOne({
@@ -115,7 +116,7 @@ export async function decideDemoWithdrawal(db: Db, adminId: string, input: unkno
   if (!parsed.success) throw new HttpError(400, "INVALID_WITHDRAWAL_DECISION", "Choose a decision and provide a reason when rejecting");
   const { id, status, reason } = parsed.data;
   return db.client.withSession((session) => session.withTransaction(async () => {
-    await requireDemoAdmin(db, adminId, session);
+    await requireWithdrawalAdmin(db, adminId, session);
     const now = new Date();
     const result = await db.collection<Withdrawal>("withdrawal_requests").updateOne(
       { id, hostId: demoHostId, operationId: demoOperation, status: status === "processing" ? "approved" : "pending" },
@@ -126,5 +127,38 @@ export async function decideDemoWithdrawal(db: Db, adminId: string, input: unkno
       throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This demo request is unavailable for that action");
     }
     await audit(db, session, adminId, id, `withdrawal_demo_${status}`, now, reason);
+  }));
+}
+
+const realDecision = z.strictObject({
+  id: z.string().min(1).max(128),
+  status: z.enum(["approved", "rejected", "processing", "paid"]),
+  reason: z.string().trim().max(500).optional(),
+  payoutReference: z.string().trim().max(128).optional(),
+}).refine(({ status, reason, payoutReference }) =>
+  (status !== "rejected" || !!reason) && (status !== "paid" || !!payoutReference));
+
+export async function decideWithdrawal(db: Db, adminId: string, input: unknown) {
+  const parsed = realDecision.safeParse(input);
+  if (!parsed.success) throw new HttpError(400, "INVALID_WITHDRAWAL_DECISION", "Provide the required decision details");
+  const { id, status, reason, payoutReference } = parsed.data;
+  const from = { approved: "pending", rejected: "pending", processing: "approved", paid: "processing" };
+  return db.client.withSession((session) => session.withTransaction(async () => {
+    await requireWithdrawalAdmin(db, adminId, session, false);
+    const now = new Date();
+    const result = await db.collection<Withdrawal>("withdrawal_requests").updateOne(
+      { id, operationId: { $not: demoOperation }, status: from[status] as Status },
+      { $set: { status, updatedAt: now, reviewerId: adminId, reviewedAt: now,
+        ...(reason ? { reason } : {}), ...(status === "paid" ? { providerPayoutId: payoutReference } : {}) } },
+      { session },
+    );
+    if (!result.modifiedCount) throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This withdrawal has changed");
+    if (status === "rejected") await releaseHold(db, session, id);
+    if (status === "paid") await settleHold(db, session, id, payoutReference!);
+    await db.collection("audit_events").insertOne({
+      id: randomUUID(), actorId: adminId, action: `withdrawal_${status}`,
+      targetType: "withdrawal_request", targetId: id, createdAt: now,
+      metadata: { ...(reason ? { reason } : {}), ...(status === "paid" ? { payoutReference } : {}) },
+    }, { session });
   }));
 }

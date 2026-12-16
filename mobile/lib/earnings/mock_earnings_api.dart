@@ -4,6 +4,7 @@ typedef WithdrawalRequest = ({
   int amountPaise,
   DateTime requestedAt,
   bool paid,
+  String status,
 });
 
 class MockEarningsApi {
@@ -18,11 +19,13 @@ class MockEarningsApi {
       amountPaise: 60000,
       requestedAt: DateTime.now().subtract(const Duration(days: 1)),
       paid: false,
+      status: 'pending',
     ),
     (
       amountPaise: 87550,
       requestedAt: DateTime.now().subtract(const Duration(days: 7)),
       paid: true,
+      status: 'paid',
     ),
   ];
 
@@ -70,6 +73,7 @@ class MockEarningsApi {
       amountPaise: amountPaise,
       requestedAt: DateTime.now(),
       paid: false,
+      status: 'pending',
     );
     _availablePaise -= amountPaise;
     _requests.insert(0, request);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
 import {
-  addDemoWithdrawal, decideDemoWithdrawal, listWithdrawals,
+  addDemoWithdrawal, decideDemoWithdrawal, decideWithdrawal, listWithdrawals,
   withdrawalDemoEnabled, withdrawalStatus, withdrawalStatuses,
 } from "../../../../../src/server/modules/withdrawals/review";
 import { getDatabase } from "../../../../../src/server/shared/db";
@@ -14,10 +14,10 @@ const statusLabels = {
   processing: "Processing", paid: "Paid", failed: "Failed",
 };
 const messages: Record<string, string> = {
-  saved: "Demo withdrawal updated.",
+  saved: "Withdrawal updated.",
   created: "Demo withdrawal added.",
   INVALID_WITHDRAWAL_DECISION: "Choose a decision and provide a reason when rejecting.",
-  WITHDRAWAL_CONFLICT: "This demo request has changed. Check its current status.",
+  WITHDRAWAL_CONFLICT: "This withdrawal has changed. Check its current status.",
   WITHDRAWAL_DEMO_DISABLED: "Demo actions are only available in the development database.",
   ADMIN_REQUIRED: "An active staff account is required.",
 };
@@ -45,8 +45,11 @@ async function saveDecision(form: FormData) {
   let status: typeof target = form.get("status") === "processing" ? "approved" : "pending";
   let result = "saved";
   try {
-    await decideDemoWithdrawal(getDatabase(), adminId, {
+    const demo = form.get("demo") === "true";
+    const decide = demo ? decideDemoWithdrawal : decideWithdrawal;
+    await decide(getDatabase(), adminId, {
       id: form.get("id"), status: form.get("status"), reason: form.get("reason") ?? undefined,
+      ...(demo ? {} : { payoutReference: form.get("payoutReference") ?? undefined }),
     });
     status = target;
   } catch (error) {
@@ -95,9 +98,10 @@ export default async function WithdrawalsPage({ searchParams }: {
             {row.reviewedAt && <><dt>Reviewed</dt><dd>{dateFormat.format(row.reviewedAt)} IST</dd></>}
             {row.reason && <><dt>Reason</dt><dd>{row.reason}</dd></>}
           </dl>
-          {demoEnabled && row.demo && status === "pending" && (
+          {(!row.demo || demoEnabled) && status === "pending" && (
             <form action={saveDecision} className="host-review-form">
               <input type="hidden" name="id" value={row.id} />
+              <input type="hidden" name="demo" value={String(row.demo)} />
               <label>Reason for decision <span>(required for rejection)</span>
                 <textarea name="reason" maxLength={500} rows={3} />
               </label>
@@ -107,10 +111,20 @@ export default async function WithdrawalsPage({ searchParams }: {
               </div>
             </form>
           )}
-          {demoEnabled && row.demo && status === "approved" && (
+          {(!row.demo || demoEnabled) && status === "approved" && (
             <form action={saveDecision} className="host-review-actions">
               <input type="hidden" name="id" value={row.id} />
+              <input type="hidden" name="demo" value={String(row.demo)} />
               <button name="status" value="processing">Mark as processing</button>
+            </form>
+          )}
+          {!row.demo && status === "processing" && (
+            <form action={saveDecision} className="host-review-form">
+              <input type="hidden" name="id" value={row.id} />
+              <label>Confirmed payout reference
+                <input name="payoutReference" required maxLength={128} />
+              </label>
+              <button name="status" value="paid">Record confirmed payout</button>
             </form>
           )}
         </article>
