@@ -9,6 +9,7 @@ import 'calls/calls_screen.dart';
 import 'calls/recent_calls.dart';
 import 'chat/chat_screen.dart';
 import 'discovery/customer_home.dart';
+import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
 import 'settings/customer_settings.dart';
@@ -101,6 +102,11 @@ Widget _signedInHome(SignedInAccount account) {
     appBar: AppBar(
       title: const Text('Connecto account'),
       actions: [
+        if (!kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            account.role == 'host' &&
+            account.status == 'pending')
+          DeviceNotificationsButton(brandIds: account.brandIds),
         if (account.role == 'host' && profileToken != null)
           _ProfileButton(token: profileToken, host: true),
       ],
@@ -200,6 +206,9 @@ class _RoleHomeState extends State<_RoleHome> {
       appBar: AppBar(
         title: Text(widget.isPreview ? '$title preview' : title),
         actions: [
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            if (widget.account case final account?)
+              DeviceNotificationsButton(brandIds: account.brandIds),
           if (widget.account case final account?)
             IconButton(
               tooltip: 'Calls',
