@@ -5,6 +5,7 @@ import { MongoClient } from "mongodb";
 import type { Account } from "../src/server/modules/auth/identity";
 import { expireDueCalls, getActiveCall, getCall, getRtcRoomAccess, requestCall, updateCall } from "../src/server/modules/sessions/calls";
 import { schema } from "../src/server/shared/schema";
+import { getCallHistory, historyQuery } from "../src/server/modules/sessions/history";
 
 test("call requests, ownership, expiry, and reservation races", async () => {
   const client = new MongoClient("mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true", {
@@ -111,6 +112,19 @@ test("call requests, ownership, expiry, and reservation races", async () => {
     assert.equal((await getCall(db, loser, accepted.call.id)).status, "failed");
     assert.equal(await db.collection("host_reservations").countDocuments(), 0);
     assert.equal(await db.collection("interaction_sessions").countDocuments({ chargedPaise: { $ne: 0 } }), 0);
+
+    // A fresh page boundary must work even when calls have the same timestamp.
+    await db.collection("interaction_sessions").updateMany({}, { $set: { createdAt: now } });
+    const hostHistory = await getCallHistory(db, host, {});
+    assert.ok(hostHistory.calls.some((row) => row.status === "missed"));
+    assert.ok(hostHistory.calls.every((row) => row.hostId === host.id));
+    assert.equal(await getCallHistory(db, { ...host, brandIds: [] }, {}).then((page) => page.calls.length), 0);
+    const first = await getCallHistory(db, loser, { limit: 1 });
+    assert.ok(first.nextCursor);
+    const second = await getCallHistory(db, loser, historyQuery.parse({ cursor: first.nextCursor }));
+    assert.ok(second.calls.length > 0);
+    assert.ok(second.calls.every((row) => row.customerId === loser.id && row.id !== first.calls[0].id));
+    assert.ok(!historyQuery.safeParse({ cursor: "broken", limit: "51" }).success);
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }

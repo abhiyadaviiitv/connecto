@@ -4,9 +4,12 @@ import 'auth/auth_client.dart';
 import 'auth/sign_in_screen.dart';
 import 'availability/host_dashboard.dart';
 import 'brand.dart';
+import 'calls/calls_screen.dart';
+import 'calls/recent_calls.dart';
 import 'discovery/customer_home.dart';
 import 'profile/profile_screen.dart';
 import 'rtc/video_track_probe.dart';
+import 'settings/customer_settings.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
 
@@ -75,6 +78,7 @@ Widget _signedInHome(SignedInAccount account) {
         role: PreviewRole.customer,
         isPreview: false,
         profileToken: profileToken,
+        account: account,
       );
     }
     if (account.role == 'host') {
@@ -82,6 +86,7 @@ Widget _signedInHome(SignedInAccount account) {
         role: PreviewRole.host,
         isPreview: false,
         profileToken: profileToken,
+        account: account,
       );
     }
   }
@@ -141,11 +146,13 @@ class _RoleHome extends StatefulWidget {
     required this.role,
     this.isPreview = true,
     this.profileToken,
+    this.account,
   });
 
   final PreviewRole role;
   final bool isPreview;
   final String? profileToken;
+  final SignedInAccount? account;
 
   @override
   State<_RoleHome> createState() => _RoleHomeState();
@@ -171,6 +178,8 @@ class _RoleHomeState extends State<_RoleHome> {
       );
     } else if (!widget.isPreview && token != null && selected == 0) {
       body = CustomerHome(token: token);
+    } else if (customer && selected == 1 && widget.account != null) {
+      body = const RecentCalls();
     } else {
       body = Center(child: Text(selected == 0 ? 'Home' : secondary));
     }
@@ -178,8 +187,29 @@ class _RoleHomeState extends State<_RoleHome> {
       appBar: AppBar(
         title: Text(widget.isPreview ? '$title preview' : title),
         actions: [
+          if (widget.account case final account?)
+            IconButton(
+              tooltip: 'Calls',
+              icon: const Icon(Icons.call_outlined),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CallsScreen(account: account),
+                ),
+              ),
+            ),
           if (widget.profileToken case final token?)
-            _ProfileButton(token: token, host: !customer),
+            if (customer)
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CustomerSettings(token: token),
+                  ),
+                ),
+              )
+            else
+              _ProfileButton(token: token, host: true),
         ],
       ),
       body: body,

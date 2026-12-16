@@ -155,6 +155,46 @@ paths:
           description: Invalid or missing token
         '403':
           description: No eligible linked account
+  /customers/me/notification-preferences:
+    get:
+      operationId: getCustomerNotificationPreferences
+      summary: Read the active customer's saved notification preferences
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Saved preferences or defaults
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferences'}
+        '401': {description: Invalid or missing token}
+        '403': {description: An active customer account is required}
+    patch:
+      operationId: updateCustomerNotificationPreferences
+      summary: Save one or more customer notification preferences
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                calls: {type: boolean}
+                messages: {type: boolean}
+                promotions: {type: boolean}
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferences'}
+        '400': {description: Invalid settings}
+        '401': {description: Invalid or missing token}
+        '403': {description: An active customer account is required}
   /hosts/me/availability:
     get:
       operationId: getHostAvailability
@@ -496,6 +536,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    NotificationPreferences:
+      type: object
+      required: [calls, messages, promotions]
+      properties:
+        calls: {type: boolean, default: true}
+        messages: {type: boolean, default: true}
+        promotions: {type: boolean, default: false}
     HostAvailability:
       type: object
       required: [online, chatEnabled, audioEnabled, videoEnabled, canGoOnline, status]

@@ -17,12 +17,14 @@ class SignedInAccount {
     this.status, {
     this.onboardingToken,
     this.profileToken,
+    this.brandIds = const [],
   });
 
   final String? role;
   final String? status;
   final String? onboardingToken;
   final String? profileToken;
+  final List<String> brandIds;
 }
 
 class DiscoveredHost {
@@ -79,6 +81,12 @@ class HostAvailability {
   final String status;
 }
 
+typedef NotificationPreferences = ({
+  bool calls,
+  bool messages,
+  bool promotions,
+});
+
 class AuthClient {
   AuthClient(this._client);
 
@@ -88,7 +96,7 @@ class AuthClient {
   );
   final http.Client _client;
 
-  Uri _endpoint(String path) {
+  static Uri endpoint(String path) {
     final api = Uri.tryParse(_apiOrigin);
     final local =
         kDebugMode &&
@@ -106,7 +114,7 @@ class AuthClient {
   Future<SignedInAccount> resolveIdentity(String token) async {
     final result = await _client
         .get(
-          _endpoint('/api/auth/me'),
+          endpoint('/api/auth/me'),
           headers: {'Authorization': 'Bearer $token'},
         )
         .timeout(const Duration(seconds: 15));
@@ -128,22 +136,58 @@ class AuthClient {
     return _linkedAccount(account, token);
   }
 
+  Future<NotificationPreferences> notificationPreferences(
+    String token, {
+    Map<String, bool>? changes,
+  }) async {
+    final uri = endpoint('/api/customers/me/notification-preferences');
+    final headers = {'Authorization': 'Bearer $token'};
+    final request = changes == null
+        ? _client.get(uri, headers: headers)
+        : _client.patch(
+            uri,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(changes),
+          );
+    final response = await request.timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if (response.statusCode == 200 &&
+        data['calls'] is bool &&
+        data['messages'] is bool &&
+        data['promotions'] is bool) {
+      return (
+        calls: data['calls'] as bool,
+        messages: data['messages'] as bool,
+        promotions: data['promotions'] as bool,
+      );
+    }
+    if (response.statusCode == 401)
+      throw const SignInFailure(
+        'Your sign-in expired. Go back and sign in again.',
+      );
+    throw SignInFailure(
+      changes == null
+          ? 'Could not load notification preferences.'
+          : 'Could not save notification preferences.',
+    );
+  }
+
   Future<HostAvailability> hostAvailability(
     String token, {
     Map<String, bool>? changes,
     bool heartbeat = false,
   }) async {
-    final endpoint = _endpoint('/api/hosts/me/availability');
+    final uri = endpoint('/api/hosts/me/availability');
     final headers = {'Authorization': 'Bearer $token'};
     final request = changes != null
         ? _client.patch(
-            endpoint,
+            uri,
             headers: {...headers, 'Content-Type': 'application/json'},
             body: jsonEncode(changes),
           )
         : heartbeat
-        ? _client.post(endpoint, headers: headers)
-        : _client.get(endpoint, headers: headers);
+        ? _client.post(uri, headers: headers)
+        : _client.get(uri, headers: headers);
     final response = await request.timeout(const Duration(seconds: 15));
     final data = _body(response);
     if (response.statusCode == 200) return HostAvailability.fromJson(data);
@@ -166,7 +210,7 @@ class AuthClient {
   }) async {
     final response = await _client
         .get(
-          _endpoint('/api/hosts/discover')
+          endpoint('/api/hosts/discover')
               .replace(queryParameters: {...filters, 'page': '$page'}),
           headers: {'Authorization': 'Bearer $token'},
         )
@@ -218,10 +262,10 @@ class AuthClient {
     })
   >
   hostDetails(String token, String hostId) async {
-    final endpoint = _endpoint('/api/hosts')
+    final uri = endpoint('/api/hosts')
         .replace(pathSegments: ['api', 'hosts', hostId]);
     final response = await _client
-        .get(endpoint, headers: {'Authorization': 'Bearer $token'})
+        .get(uri, headers: {'Authorization': 'Bearer $token'})
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw SignInFailure(switch (response.statusCode) {
@@ -244,7 +288,7 @@ class AuthClient {
 
   Future<({String version, Uri terms, Uri privacy})> onboardingPolicy() async {
     final response = await _client
-        .get(_endpoint('/api/onboarding'))
+        .get(endpoint('/api/onboarding'))
         .timeout(const Duration(seconds: 15));
     final data = _body(response);
     final version = data['version'];
@@ -271,7 +315,7 @@ class AuthClient {
   ) async {
     final response = await _client
         .post(
-          _endpoint('/api/onboarding'),
+          endpoint('/api/onboarding'),
           headers: {
             'Authorization': 'Bearer $token',
             'Content-Type': 'application/json',
@@ -299,12 +343,12 @@ class AuthClient {
     String token, {
     Map<String, Object?>? changes,
   }) async {
-    final endpoint = _endpoint('/api/profiles/me');
+    final profileUri = endpoint('/api/profiles/me');
     final headers = {'Authorization': 'Bearer $token'};
     final request = changes == null
-        ? _client.get(endpoint, headers: headers)
+        ? _client.get(profileUri, headers: headers)
         : _client.patch(
-            endpoint,
+            profileUri,
             headers: {...headers, 'Content-Type': 'application/json'},
             body: jsonEncode(changes),
           );
@@ -329,6 +373,9 @@ class AuthClient {
       return SignedInAccount(
         account['role'] as String,
         account['accountStatus'] as String,
+        brandIds: account['brandIds'] is List
+            ? (account['brandIds'] as List).whereType<String>().toList()
+            : const [],
         profileToken: account['role'] == 'customer' || account['role'] == 'host'
             ? token
             : null,

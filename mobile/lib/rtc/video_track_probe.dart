@@ -4,8 +4,11 @@ import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'masked_camera_source.dart';
+
 const rtcProbeEnabled =
-    kDebugMode && bool.fromEnvironment('CONNECTO_RTC_PROBE', defaultValue: true);
+    kDebugMode &&
+    bool.fromEnvironment('CONNECTO_RTC_PROBE', defaultValue: true);
 const _appId = String.fromEnvironment('AGORA_APP_ID');
 const _channel = String.fromEnvironment('AGORA_TEST_CHANNEL');
 const _publisherUid = 101;
@@ -20,7 +23,8 @@ class VideoTrackProbe extends StatefulWidget {
   State<VideoTrackProbe> createState() => _VideoTrackProbeState();
 }
 
-class _VideoTrackProbeState extends State<VideoTrackProbe> {
+class _VideoTrackProbeState extends State<VideoTrackProbe>
+    with WidgetsBindingObserver {
   final _token = TextEditingController();
   final _appIdInput = TextEditingController(text: _appId);
   final _channelInput = TextEditingController(
@@ -32,15 +36,44 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
   Future<void>? _pendingFrame;
   Future<void>? _starting;
   Future<void>? _closing;
+  Future<void>? _cameraStartup;
+  MaskedCameraSource? _cameraSource;
   int? _trackId;
   String? _activeChannel;
   bool _remoteAvailable = false;
   bool _blocked = false;
+  bool _useMask = defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
+  bool _foreground = true;
+  bool _connected = false;
   double _remoteAspectRatio = 4 / 3;
   String _status = 'Choose a role to join the test channel.';
 
   void _report(String message) {
     if (mounted) setState(() => _status = message);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _cameraSource?.setForeground(_foreground && _connected);
+    if (state == AppLifecycleState.paused && _cameraSource != null) {
+      unawaited(_leave());
+    }
+  }
+
+  Future<void> _startCamera(MaskedCameraSource source) async {
+    try {
+      await source.start();
+      if (mounted && _closing == null) _report('Sending masked camera video.');
+    } catch (_) {
+      _report('Camera unavailable. The outgoing video is black.');
+    }
   }
 
   void _start({required bool publish}) {
@@ -58,6 +91,7 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
     _activeChannel = channel;
     _starting = _join(
       publish: publish,
+      mask: publish && _useMask,
       token: token,
       appId: appId,
       channel: channel,
@@ -72,6 +106,7 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
 
   Future<void> _join({
     required bool publish,
+    required bool mask,
     required String token,
     required String appId,
     required String channel,
@@ -84,6 +119,18 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
       if (!mounted) return;
       await engine.enableVideo();
       if (publish) {
+        if (mask) {
+          await engine.setVideoEncoderConfiguration(
+            const VideoEncoderConfiguration(
+              dimensions: VideoDimensions(
+                width: maskedWidth,
+                height: maskedHeight,
+              ),
+              frameRate: maskedFrameRate,
+              orientationMode: OrientationMode.orientationModeFixedPortrait,
+            ),
+          );
+        }
         await engine.getMediaEngine().setExternalVideoSource(
           enabled: true,
           useTexture: false,
@@ -94,18 +141,33 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
         RtcEngineEventHandler(
           onJoinChannelSuccess: (_, __) {
             if (!mounted || _closing != null) return;
-            _report(
-              publish ? 'Sending synthetic video.' : 'Waiting for sender.',
-            );
+            _connected = true;
+            if (mask && _cameraSource == null) {
+              final camera = MaskedCameraSource()..setForeground(_foreground);
+              _cameraSource = camera;
+              _report('Starting the camera. Outgoing video is black.');
+              _cameraStartup = _startCamera(camera);
+            } else if (!mask) {
+              _report(
+                publish ? 'Sending synthetic video.' : 'Waiting for sender.',
+              );
+            }
             if (publish) {
               _timer?.cancel();
-              _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-                if (_pendingFrame != null) return;
-                _pendingFrame = _publishFrame(engine).whenComplete(() {
-                  _pendingFrame = null;
-                });
-              });
+              _timer = Timer.periodic(
+                mask ? maskedFrameInterval : const Duration(milliseconds: 100),
+                (_) {
+                  if (_pendingFrame != null) return;
+                  _pendingFrame = _publishFrame(engine).whenComplete(() {
+                    _pendingFrame = null;
+                  });
+                },
+              );
             }
+          },
+          onConnectionStateChanged: (_, state, __) {
+            _connected = state == ConnectionStateType.connectionStateConnected;
+            _cameraSource?.setForeground(_foreground && _connected);
           },
           onUserJoined: (_, uid, __) {
             if (!publish &&
@@ -169,7 +231,10 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
 
   Future<void> _publishFrame(RtcEngine engine) async {
     final timestamp = _clock.elapsedMilliseconds;
-    final buffer = _syntheticFrame(timestamp);
+    final camera = _cameraSource;
+    final buffer =
+        camera?.outgoingFrame(connected: _connected) ??
+        _syntheticFrame(timestamp);
     try {
       await engine.getMediaEngine().pushVideoFrame(
         videoTrackId: _trackId!,
@@ -177,8 +242,8 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
           type: VideoBufferType.videoBufferRawData,
           format: VideoPixelFormat.videoPixelI420,
           buffer: buffer,
-          stride: _width,
-          height: _height,
+          stride: camera == null ? _width : maskedWidth,
+          height: camera == null ? _height : maskedHeight,
           timestamp: timestamp,
         ),
       );
@@ -224,6 +289,16 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
     _timer?.cancel();
     await _starting;
     await _pendingFrame;
+    await _cameraStartup;
+    final camera = _cameraSource;
+    _cameraStartup = null;
+    _cameraSource = null;
+    _connected = false;
+    try {
+      await camera?.close();
+    } catch (_) {
+      _report('Camera shutdown failed.');
+    }
     final engine = _engine;
     _engine = null;
     if (engine == null) return;
@@ -245,6 +320,7 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _token.dispose();
     _appIdInput.dispose();
     _channelInput.dispose();
@@ -276,6 +352,14 @@ class _VideoTrackProbeState extends State<VideoTrackProbe> {
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Agora test token'),
           ),
+          if (defaultTargetPlatform == TargetPlatform.android && !kIsWeb)
+            SwitchListTile(
+              title: const Text('Mask camera when sending'),
+              value: _useMask,
+              onChanged: engine == null && !_blocked
+                  ? (value) => setState(() => _useMask = value)
+                  : null,
+            ),
           const SizedBox(height: 16),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
