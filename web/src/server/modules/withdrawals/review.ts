@@ -146,13 +146,13 @@ export async function decideWithdrawal(db: Db, adminId: string, input: unknown) 
   return db.client.withSession((session) => session.withTransaction(async () => {
     await requireWithdrawalAdmin(db, adminId, session, false);
     const now = new Date();
-    const result = await db.collection<Withdrawal>("withdrawal_requests").updateOne(
+    const result = await db.collection<Withdrawal>("withdrawal_requests").findOneAndUpdate(
       { id, operationId: { $not: demoOperation }, status: from[status] as Status },
       { $set: { status, updatedAt: now, reviewerId: adminId, reviewedAt: now,
         ...(reason ? { reason } : {}), ...(status === "paid" ? { providerPayoutId: payoutReference } : {}) } },
-      { session },
+      { session, projection: { hostId: 1 } },
     );
-    if (!result.modifiedCount) throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This withdrawal has changed");
+    if (!result) throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This withdrawal has changed");
     if (status === "rejected") await releaseHold(db, session, id);
     if (status === "paid") await settleHold(db, session, id, payoutReference!);
     await db.collection("audit_events").insertOne({
@@ -160,5 +160,6 @@ export async function decideWithdrawal(db: Db, adminId: string, input: unknown) 
       targetType: "withdrawal_request", targetId: id, createdAt: now,
       metadata: { ...(reason ? { reason } : {}), ...(status === "paid" ? { payoutReference } : {}) },
     }, { session });
+    return result.hostId;
   }));
 }

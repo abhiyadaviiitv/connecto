@@ -6,6 +6,7 @@ const templates = {
   incoming_call: { title: "Incoming call", body: "Open Connecto for your call request.", preference: "calls" },
   new_message: { title: "New message", body: "Open Connecto to view your message.", preference: "messages" },
   promotion: { title: "Connecto offer", body: "Open Connecto to see the offer.", preference: "promotions" },
+  withdrawal_status: { title: "Withdrawal update", body: "Open Connecto to see your withdrawal status.", preference: null },
   host_review: { title: "Host application update", body: "Open Connecto to see your application status.", preference: null },
 } as const;
 

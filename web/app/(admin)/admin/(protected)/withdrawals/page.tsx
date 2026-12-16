@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { deliverNotification } from "../../../../../src/server/modules/notifications/delivery";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
@@ -47,10 +49,21 @@ async function saveDecision(form: FormData) {
   try {
     const demo = form.get("demo") === "true";
     const decide = demo ? decideDemoWithdrawal : decideWithdrawal;
-    await decide(getDatabase(), adminId, {
+    const db = getDatabase();
+    const hostId = await decide(db, adminId, {
       id: form.get("id"), status: form.get("status"), reason: form.get("reason") ?? undefined,
       ...(demo ? {} : { payoutReference: form.get("payoutReference") ?? undefined }),
     });
+    if (hostId) {
+      after(async () => {
+        try {
+          const host = await db.collection<{ brandIds: string[] }>("users").findOne({ id: hostId });
+          if (host) await deliverNotification(db, hostId, host.brandIds, "withdrawal_status");
+        } catch {
+          console.error("Withdrawal status notification failed");
+        }
+      });
+    }
     status = target;
   } catch (error) {
     result = error instanceof HttpError ? error.code : "failed";

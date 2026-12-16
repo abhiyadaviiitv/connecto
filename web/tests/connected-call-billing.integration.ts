@@ -130,13 +130,20 @@ test("connected call billing uses the saved rate and commits each elapsed increm
     await decideWithdrawal(db, "reviewer", { id: "confirm", status: "approved" });
     await decideWithdrawal(db, "reviewer", { id: "confirm", status: "processing" });
     const paid = { id: "confirm", status: "paid", payoutReference: "confirmed-bank-transfer" };
-    await decideWithdrawal(db, "reviewer", paid);
+    assert.equal(await decideWithdrawal(db, "reviewer", paid), "host");
     await assert.rejects(decideWithdrawal(db, "reviewer", paid), { code: "WITHDRAWAL_CONFLICT" });
     const statement = await getEarningsStatement(db, "host");
     assert.equal(statement.availablePaise, 65);
     assert.equal(statement.heldPaise, 0);
     assert.equal(statement.paidOutPaise, 330);
     assert.deepEqual(await reconcileCallCharges(db), { entries: 3, charges: 790, host: 395, platform: 395, mismatches: 0 });
+    await recordRtcPresence(db, "rtc", 102, 64, at(75), false);
+    assert.equal((await billDueSessions(db, at(100), true)).processed, 0);
+    const billing = db.collection("billing_entries");
+    const original = await billing.findOne({ sessionId: "rtc" });
+    assert.ok(original);
+    await billing.updateOne({ _id: original._id }, { $inc: { platformPaise: 1 } });
+    assert.equal((await reconcileCallCharges(db)).mismatches, 1);
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }
