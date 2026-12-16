@@ -62,6 +62,7 @@ export default async function HostReviewsPage({ searchParams }: {
           <h2>{review.displayName}</h2>
           <dl>
             <dt>Submitted</dt><dd>{dateFormat.format(review.createdAt)} IST</dd>
+            <dt>Application status</dt><dd><span className="admin-status" data-status={status}>{labels[status]}</span></dd>
             <dt>Age verification</dt><dd>{review.ageVerified ? "Verified" : "Pending"}</dd>
             {review.profile?.location && <><dt>Location</dt><dd>{review.profile.location.district}, {review.profile.location.state}</dd></>}
             {!!review.profile?.languageIds.length && <><dt>Languages</dt><dd>{review.profile.languageIds.map((id) => languageLabels.get(id) ?? id).join(", ")}</dd></>}

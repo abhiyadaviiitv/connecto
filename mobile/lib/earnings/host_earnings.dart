@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../design/connecto_theme.dart';
+import '../design/money.dart';
+
 import 'mock_earnings_api.dart';
 
 class HostEarnings extends StatefulWidget {
@@ -28,6 +31,10 @@ class _HostEarningsState extends State<HostEarnings> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const ScreenIntro(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Host earnings',
+            ),
             const Text(
               'Demo earnings. Balances reset when you leave the host account.',
             ),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -95,22 +98,21 @@ class _CustomerHomeState extends State<CustomerHome> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Discover hosts',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
+          const ScreenIntro(
+            icon: Icons.forum_outlined,
+            title: 'Find a conversation',
+            description:
+                'Explore hosts by language, interests, or availability.',
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : _openFilters,
+              icon: const Icon(Icons.tune),
+              label: Text(
+                _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
               ),
-              TextButton.icon(
-                onPressed: _loading ? null : _openFilters,
-                icon: const Icon(Icons.tune),
-                label: Text(
-                  _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 12),
           if (!_loading && _error == null && _hosts.isEmpty)

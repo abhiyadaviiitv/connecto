@@ -1,16 +1,12 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import AdminNav from "./admin-nav";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar">
-        <p>Connecto Admin</p>
-        <nav aria-label="Admin">
-          <Link href="/admin">Overview</Link>
-          <Link href="/admin/host-reviews">Host applications</Link>
-          <Link href="/admin/withdrawals">Withdrawals</Link>
-        </nav>
+        <div className="admin-brand"><span aria-hidden="true">C</span> Connecto Admin</div>
+        <AdminNav />
       </aside>
       <main className="admin-content">{children}</main>
     </div>

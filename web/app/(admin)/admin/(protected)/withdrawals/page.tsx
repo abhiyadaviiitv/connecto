@@ -90,7 +90,7 @@ export default async function WithdrawalsPage({ searchParams }: {
           <dl>
             <dt>Amount</dt><dd>₹{wholeRupees.format(Math.floor(row.amountPaise / 100))}.{String(row.amountPaise % 100).padStart(2, "0")}</dd>
             <dt>Payout method</dt><dd>{row.payoutLabel}</dd>
-            <dt>Status</dt><dd>{statusLabels[row.status]}{row.demo && " · Demo"}</dd>
+            <dt>Status</dt><dd><span className="admin-status" data-status={row.status}>{statusLabels[row.status]}{row.demo && " · Demo"}</span></dd>
             <dt>Requested</dt><dd>{dateFormat.format(row.createdAt)} IST</dd>
             {row.reviewedAt && <><dt>Reviewed</dt><dd>{dateFormat.format(row.reviewedAt)} IST</dd></>}
             {row.reason && <><dt>Reason</dt><dd>{row.reason}</dd></>}

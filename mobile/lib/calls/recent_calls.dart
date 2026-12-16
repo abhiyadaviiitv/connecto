@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import 'call_client.dart';
@@ -69,6 +72,7 @@ class _RecentCallsState extends State<RecentCalls> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          const ScreenIntro(icon: Icons.history, title: 'Recent calls'),
           if (_loading) const LinearProgressIndicator(),
           if (_calls.isEmpty && !_loading && _error == null)
             const ListTile(title: Text('No recent calls.')),

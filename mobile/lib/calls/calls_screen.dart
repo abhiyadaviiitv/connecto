@@ -3,6 +3,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -182,9 +185,15 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          if (call != null) Text('Call status: ${call.status}'),
-          if (call == null)
-            Text(_isHost ? 'Waiting for incoming calls.' : 'No active call.'),
+          ScreenIntro(
+            icon: Icons.call_outlined,
+            title: call != null
+                ? 'Call status: ${call.status}'
+                : 'No active call',
+            description: call == null && _isHost
+                ? 'Waiting for incoming calls.'
+                : null,
+          ),
           if (kDebugMode &&
               widget.request == null &&
               !_isHost &&

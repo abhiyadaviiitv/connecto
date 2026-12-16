@@ -42,7 +42,7 @@ void main() {
   testWidgets('onboarding requires a valid date and all three consents', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    await tester.binding.setSurfaceSize(const Size(360, 920));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final submissions = <OnboardingSubmission>[];
     await tester.pumpWidget(
@@ -61,20 +61,30 @@ void main() {
 
     final date = find.byType(TextFormField);
     final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    Future<void> tapContinue() async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        continueButton.hitTestable(),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+    }
+
     await tester.enterText(date, '2000-02-30');
-    await tester.ensureVisible(continueButton);
-    await tester.tap(continueButton);
-    await tester.pumpAndSettle();
+    await tapContinue();
     expect(find.text('Enter a valid birth date.'), findsOneWidget);
     expect(submissions, isEmpty);
 
     await tester.ensureVisible(date);
     await tester.enterText(date, '2000-02-29');
-    await tester.tap(find.text('Host applicant'));
+    final host = find.text('Host applicant');
+    await tester.ensureVisible(host);
+    await tester.tap(host);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(continueButton);
-    await tester.tap(continueButton);
-    await tester.pumpAndSettle();
+    await tapContinue();
     expect(
       find.text('Accept all three required items to continue.'),
       findsOneWidget,
@@ -87,9 +97,7 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
     }
-    await tester.ensureVisible(continueButton);
-    await tester.tap(continueButton);
-    await tester.pumpAndSettle();
+    await tapContinue();
     expect(find.text('Try again.'), findsOneWidget);
     expect(submissions.single.toJson(), {
       'birthDate': '2000-02-29',
@@ -102,8 +110,7 @@ void main() {
       },
     });
 
-    await tester.tap(continueButton);
-    await tester.pumpAndSettle();
+    await tapContinue();
     expect(submissions, hasLength(2));
     expect(
       tester

@@ -1,3 +1,5 @@
+import '../design/money.dart';
+
 typedef WithdrawalRequest = ({
   int amountPaise,
   DateTime requestedAt,
@@ -75,6 +77,3 @@ class MockEarningsApi {
     return request;
   }
 }
-
-String formatPaise(int paise) =>
-    '₹${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';

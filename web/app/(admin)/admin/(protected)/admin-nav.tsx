@@ -1,0 +1,23 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const links = [
+  { href: "/admin", label: "Overview" },
+  { href: "/admin/host-reviews", label: "Host applications" },
+  { href: "/admin/withdrawals", label: "Withdrawals" },
+];
+
+export default function AdminNav() {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Admin">
+      {links.map(({ href, label }) => (
+        <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

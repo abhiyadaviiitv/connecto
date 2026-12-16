@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../design/connecto_theme.dart';
+
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -139,6 +142,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
+                    const ScreenIntro(
+                      icon: Icons.person_outline,
+                      title: 'Profile details',
+                    ),
                     TextFormField(
                       controller: _name,
                       enabled: !_saving,

@@ -4,6 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('entry and role preview fit a compact Android screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const ConnectoApp(brand: Brand.connecto, showVideoTest: false),
+    );
+    final customer = find.text('Customer preview');
+    await tester.ensureVisible(customer);
+    await tester.tap(customer);
+    await tester.pumpAndSettle();
+    expect(find.text('Home preview'), findsOneWidget);
+    await tester.tap(find.text('Recent'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the debug menu opens video testing and returns to sign-in', (
     tester,
   ) async {
