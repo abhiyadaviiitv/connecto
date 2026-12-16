@@ -6,6 +6,7 @@ import { billConnectedSession, billDueSessions, endUnaffordableCalls } from "../
 import { getEarningsStatement, holdEarnings, releaseHold, settleHold } from "../src/server/modules/billing/earnings";
 import { decideWithdrawal } from "../src/server/modules/withdrawals/review";
 import { reconcileCallCharges } from "../src/server/modules/billing/reconciliation";
+import { previewMessageRetention } from "../src/server/modules/chat/retention";
 import { getWalletBalance } from "../src/server/modules/wallet/ledger";
 import { completeSandboxOrder, createSandboxOrder } from "../src/server/modules/payments/recharge";
 import { recordRtcPresence } from "../src/server/modules/sessions/calls";
@@ -18,7 +19,7 @@ test("connected call billing uses the saved rate and commits each elapsed increm
   const connectedAt = new Date("2026-01-01T00:00:00Z");
   const at = (seconds: number) => new Date(connectedAt.getTime() + seconds * 1000);
   try {
-    for (const name of ["users", "wallets", "wallet_ledger_entries", "interaction_sessions", "billing_entries", "brands", "recharge_packages", "payment_orders", "host_reservations", "earnings_accounts", "earnings_ledger", "withdrawal_holds", "withdrawal_requests", "audit_events"] as const) {
+    for (const name of ["users", "wallets", "wallet_ledger_entries", "interaction_sessions", "billing_entries", "brands", "recharge_packages", "payment_orders", "host_reservations", "earnings_accounts", "earnings_ledger", "withdrawal_holds", "withdrawal_requests", "audit_events", "messages"] as const) {
       const { validator, indexes } = schema[name];
       await db.createCollection(name, { validator });
       await db.collection(name).createIndexes(indexes);
@@ -144,6 +145,20 @@ test("connected call billing uses the saved rate and commits each elapsed increm
     assert.ok(original);
     await billing.updateOne({ _id: original._id }, { $inc: { platformPaise: 1 } });
     assert.equal((await reconcileCallCharges(db)).mismatches, 1);
+    const messages = db.collection("messages");
+    await messages.insertMany([
+      { id: "older-text", type: "text", createdAt: at(1) },
+      { id: "older-image", type: "image", createdAt: at(2) },
+      { id: "exact-cutoff", type: "text", createdAt: at(3) },
+    ].map(row => ({
+      senderId: "customer", conversationId: "chat", sessionId: "chat",
+      clientMessageId: row.id, deliveryStatus: "sent", ...row,
+    })));
+    assert.deepEqual(await previewMessageRetention(db, at(3)), { messages: 2, images: 1 });
+    assert.deepEqual(await previewMessageRetention(db, at(1)), { messages: 0, images: 0 });
+    await assert.rejects(previewMessageRetention(db, new Date(NaN)), RangeError);
+    assert.equal(await messages.countDocuments(), 3);
+    assert.equal(await db.collection("audit_events").countDocuments({ actorId: "reviewer" }), 4);
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }

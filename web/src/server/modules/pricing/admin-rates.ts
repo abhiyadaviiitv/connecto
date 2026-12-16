@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { recordAuditEvent } from "../../shared/audit";
 import type { Db } from "mongodb";
 import { z } from "zod";
 import { HttpError } from "../../shared/http-error";
@@ -61,11 +61,10 @@ export async function updateApprovedRate(db: Db, adminId: string, input: unknown
     await rates.updateOne({ ...selector, rateVersion }, {
       $set: { amountPaise, updatedAt: now }, $inc: { rateVersion: 1 },
     }, { session });
-    await db.collection("audit_events").insertOne({
-      id: randomUUID(), actorId: adminId, action: "service_rate_updated",
+    await recordAuditEvent(db, session, { actorId: adminId, action: "service_rate_updated",
       targetType: "service_rate", targetId: `${hostId}:${service}`, createdAt: now,
       metadata: { previousAmountPaise: rate.amountPaise, amountPaise, previousRateVersion: rateVersion, rateVersion: rateVersion + 1 },
-    }, { session });
+    });
     return { amountPaise, rateVersion: rateVersion + 1 };
   }));
 }

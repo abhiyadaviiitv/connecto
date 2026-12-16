@@ -1,3 +1,4 @@
+import { recordAuditEvent } from "../../shared/audit";
 import { randomUUID } from "node:crypto";
 import type { ClientSession, Db } from "mongodb";
 import { z } from "zod";
@@ -80,15 +81,13 @@ async function requireWithdrawalAdmin(db: Db, adminId: string, session: ClientSe
 }
 
 async function audit(db: Db, session: ClientSession, adminId: string, id: string, action: string, createdAt: Date, reason?: string) {
-  await db.collection("audit_events").insertOne({
-    id: randomUUID(),
-    actorId: adminId,
+  await recordAuditEvent(db, session, { actorId: adminId,
     action,
     targetType: "withdrawal_request",
     targetId: id,
     createdAt,
     metadata: { demo: true, ...(reason ? { reason } : {}) },
-  }, { session });
+  });
 }
 
 export async function addDemoWithdrawal(db: Db, adminId: string) {
@@ -155,11 +154,10 @@ export async function decideWithdrawal(db: Db, adminId: string, input: unknown) 
     if (!result) throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This withdrawal has changed");
     if (status === "rejected") await releaseHold(db, session, id);
     if (status === "paid") await settleHold(db, session, id, payoutReference!);
-    await db.collection("audit_events").insertOne({
-      id: randomUUID(), actorId: adminId, action: `withdrawal_${status}`,
+    await recordAuditEvent(db, session, { actorId: adminId, action: `withdrawal_${status}`,
       targetType: "withdrawal_request", targetId: id, createdAt: now,
       metadata: { ...(reason ? { reason } : {}), ...(status === "paid" ? { payoutReference } : {}) },
-    }, { session });
+    });
     return result.hostId;
   }));
 }

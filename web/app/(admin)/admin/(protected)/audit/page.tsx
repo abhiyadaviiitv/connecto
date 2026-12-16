@@ -1,13 +1,19 @@
-﻿import Link from "next/link";
+import { previewMessageRetention } from "../../../../../src/server/modules/chat/retention";
+import Link from "next/link";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
 import { getDatabase } from "../../../../../src/server/shared/db";
 
 const pageSize = 25;
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
-export default async function AuditPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function AuditPage({ searchParams }: { searchParams: Promise<{ page?: string; cutoff?: string }> }) {
   await requireAdmin();
-  const requested = Number((await searchParams).page);
+  const params = await searchParams;
+  const requested = Number(params.page);
+  const cutoff = params.cutoff && /^\d{4}-\d{2}-\d{2}$/.test(params.cutoff)
+    ? new Date(params.cutoff + "T00:00:00Z") : null;
+  const retention = cutoff && Number.isFinite(cutoff.getTime()) && cutoff.toISOString().slice(0, 10) === params.cutoff
+    ? await previewMessageRetention(getDatabase(), cutoff) : null;
   const page = Number.isInteger(requested) && requested >= 1 && requested <= 1000 ? requested : 1;
   const events = await getDatabase().collection<{
     id: string; actorId: string; action: string; targetType: string; targetId: string; createdAt: Date;
@@ -17,6 +23,14 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   return (
     <section className="host-reviews">
       <h1>Audit log</h1>
+      <form action="/admin/audit" className="host-review-form">
+        <label>Preview messages created before (UTC)
+          <input name="cutoff" type="date" required defaultValue={retention ? params.cutoff : undefined} />
+        </label>
+        <div className="host-review-actions"><button>Preview retention</button></div>
+      </form>
+      {retention && <p role="status">{retention.messages} messages, including {retention.images} images, before {params.cutoff} UTC.</p>}
+      {params.cutoff && !retention && <p role="alert">Choose a valid cutoff date.</p>}
       {events.length === 0 ? <p>No audit events on this page.</p> : (
         <div className="admin-table-wrap">
           <table className="admin-table">

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { recordAuditEvent } from "../../shared/audit";
 import type { ClientSession, Db } from "mongodb";
 import { z } from "zod";
 import { HttpError } from "../../shared/http-error";
@@ -27,12 +27,6 @@ export const paymentStatuses = ["pending", "paid", "failed", "refunded"] as cons
 async function requireStaff(db: Db, adminId: string, session: ClientSession) {
   const admin = await db.collection("users").findOne({ id: adminId, role: "admin", accountStatus: "active", isDummy: false }, { session });
   if (!admin) throw new HttpError(403, "ADMIN_REQUIRED", "An active staff account is required");
-}
-
-async function audit(db: Db, session: ClientSession, actorId: string, action: string, targetType: string, targetId: string, metadata: object, createdAt: Date) {
-  await db.collection("audit_events").insertOne(
-    { id: randomUUID(), actorId, action, targetType, targetId, metadata, createdAt }, { session },
-  );
 }
 
 export async function listFinance(db: Db, page: number, status?: Order["status"]) {
@@ -71,8 +65,8 @@ export async function saveRechargePackage(db: Db, adminId: string, input: unknow
     } else {
       await packages.insertOne({ ...fields, currency: "INR", createdAt: now, updatedAt: now }, { session });
     }
-    await audit(db, session, adminId, previous ? "recharge_package_updated" : "recharge_package_created",
-      "recharge_package", fields.id, { previous, current: fields }, now);
+    await recordAuditEvent(db, session, { actorId: adminId, action: previous ? "recharge_package_updated" : "recharge_package_created",
+      targetType: "recharge_package", targetId: fields.id, metadata: { previous, current: fields }, createdAt: now });
   }));
 }
 
@@ -103,8 +97,8 @@ export async function refundSandboxRecharge(db: Db, adminId: string, input: unkn
     await orders.updateOne({ ...selector, status: "paid" }, {
       $set: { status: "refunded", refundReason: reason, refundedAt: now, updatedAt: now },
     }, { session });
-    await audit(db, session, adminId, "sandbox_recharge_refunded", "payment_order", order.id, {
+    await recordAuditEvent(db, session, { actorId: adminId, action: "sandbox_recharge_refunded", targetType: "payment_order", targetId: order.id, metadata: {
       reason, amountPaise: order.amountPaise, creditPaise: order.creditPaise, bonusPaise: order.bonusPaise,
-    }, now);
+    }, createdAt: now });
   }));
 }
