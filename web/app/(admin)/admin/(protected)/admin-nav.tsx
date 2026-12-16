@@ -8,6 +8,7 @@ const links = [
   { href: "/admin/host-reviews", label: "Host applications" },
   { href: "/admin/withdrawals", label: "Withdrawals" },
   { href: "/admin/pricing", label: "Pricing" },
+  { href: "/admin/payments", label: "Payments" },
 ];
 
 export default function AdminNav() {
