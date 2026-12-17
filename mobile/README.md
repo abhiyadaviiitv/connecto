@@ -10,7 +10,11 @@ flutter analyze
 flutter run
 ```
 
-Use `--dart-define=CONNECTO_BRAND=demo_b` or `demo_c` to preview a second brand. For iOS, use a Mac with Xcode and generate its runner with `flutter create --platforms=ios --project-name=connecto_mobile --empty .`.
+Android defaults to `brandA`. Use `flutter run --flavor brandB` or `flutter run --flavor brandC` to preview the other variants. The development application IDs are `com.example.connecto_mobile`, `com.example.connecto_mobile.brandb`, and `com.example.connecto_mobile.brandc`, respectively. These builds use the same API origin configuration.
+
+For Firebase sign-in, use the Android configuration for each variant's application ID and debug signing fingerprint. Place each file in `android/app/src/<flavor>/google-services.json`. The existing `android/app/google-services.json` location remains supported for `brandA`. A variant can be built for UI previews without its Firebase configuration.
+
+For iOS, use a Mac with Xcode and generate its runner with `flutter create --platforms=ios --project-name=connecto_mobile --empty .`. iOS schemes, release identifiers, and release artwork require the approved brand specifications.
 
 ## Email sign-up and sign-in
 

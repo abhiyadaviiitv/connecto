@@ -46,47 +46,7 @@ class ConnectoApp extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Builder(
-                      builder: (context) {
-                        final theme = Theme.of(context);
-                        final colors = theme.colorScheme;
-                        return Container(
-                          padding: const EdgeInsets.all(28),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            gradient: LinearGradient(
-                              colors: [colors.primary, colors.tertiary],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.forum_outlined,
-                                size: 32,
-                                color: colors.onPrimary,
-                              ),
-                              const SizedBox(height: 24),
-                              Text(
-                                brand.title,
-                                style: theme.textTheme.headlineLarge?.copyWith(
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Discover hosts for chat, audio, and video conversations.',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                    _BrandWelcome(brand: brand),
                     const SizedBox(height: 24),
                     Builder(
                       builder: (context) => FilledButton(
@@ -127,6 +87,73 @@ class ConnectoApp extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BrandWelcome extends StatelessWidget {
+  const _BrandWelcome({required this.brand});
+
+  final Brand brand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final centered = brand == Brand.demoB;
+    final foreground = brand == Brand.connecto
+        ? colors.onPrimary
+        : centered
+        ? colors.onSecondaryContainer
+        : colors.onSurface;
+    final mark = Icon(brand.mark, size: 36, color: foreground);
+    final title = Text(
+      brand.title,
+      style: theme.textTheme.headlineLarge?.copyWith(color: foreground),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(centered ? 36 : 24),
+        color: centered ? colors.secondaryContainer : colors.surface,
+        border: brand == Brand.demoC
+            ? Border.all(color: colors.outlineVariant)
+            : null,
+        gradient: brand == Brand.connecto
+            ? LinearGradient(
+                colors: [colors.primary, colors.tertiary],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: centered
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          if (brand == Brand.demoC)
+            Row(
+              children: [
+                mark,
+                const SizedBox(width: 12),
+                Expanded(child: title),
+              ],
+            )
+          else ...[
+            mark,
+            const SizedBox(height: 24),
+            title,
+          ],
+          const SizedBox(height: 8),
+          Text(
+            'Discover hosts for chat, audio, and video conversations.',
+            textAlign: centered ? TextAlign.center : TextAlign.start,
+            style: theme.textTheme.bodyLarge?.copyWith(color: foreground),
+          ),
+        ],
       ),
     );
   }
