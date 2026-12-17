@@ -66,6 +66,8 @@ button:disabled { cursor: default; opacity: .55; }
 }
 .admin-login-form label, .host-review-form label { font-weight: 650; }
 .host-review-form label span { color: var(--muted); font-weight: 400; }
+.admin-content-form { display: grid; gap: .75rem; }
+.admin-content-form input:not([type="checkbox"]) { display: block; width: 100%; padding: .5rem; margin-top: .4rem; }
 .admin-login-form button, .host-review-actions button {
   padding: .6rem .95rem; min-height: 2.75rem; color: white; background: var(--accent);
   border: 1px solid transparent; border-radius: .65rem; font-weight: 650;

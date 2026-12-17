@@ -4,15 +4,17 @@ import { getStaffAccess } from "../../../../src/server/modules/auth/admin";
 import { listHostReviews } from "../../../../src/server/modules/verification/host-review";
 import { listWithdrawals } from "../../../../src/server/modules/withdrawals/review";
 import { getDatabase } from "../../../../src/server/shared/db";
+import { operationalMetrics } from "../../../../src/server/modules/admin/operations";
 
 export default async function AdminHome({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const access = await getStaffAccess();
   if (!access) redirect("/admin/login");
   const { denied } = await searchParams;
   const db = getDatabase();
-  const [hosts, withdrawals] = await Promise.all([
+  const [hosts, withdrawals, metrics] = await Promise.all([
     access.permissions.includes("hosts.review") ? listHostReviews(db, "pending", 1) : null,
     access.permissions.includes("withdrawals.review") ? listWithdrawals(db, "pending", 1) : null,
+    operationalMetrics(db, access.permissions),
   ]);
   const queues = [
     ...(hosts ? [{ title: "Host applications", href: "/admin/host-reviews", count: hosts.reviews.length, more: hosts.hasNextPage }] : []),
@@ -36,6 +38,11 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <p>Review pending host applications and withdrawal requests.</p>
       </header>
       {denied === "1" && <p role="alert">Your staff role does not have permission to open that page.</p>}
+      {metrics.length > 0 && <div className="admin-overview-grid">
+        {metrics.map(({ label, value }) => (
+          <article className="admin-queue" key={label}><h2>{label}</h2><p><strong>{value.toLocaleString("en-IN")}</strong></p></article>
+        ))}
+      </div>}
       <div className="admin-overview-grid">
         {queues.map(({ title, href, count, more }) => (
           <article className="admin-queue" key={href}>
