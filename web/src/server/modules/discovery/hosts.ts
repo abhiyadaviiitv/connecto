@@ -47,11 +47,16 @@ async function enabledBrands(db: Db, account: Account) {
   return db.collection("brands").distinct<string>("id", { id: { $in: account.brandIds }, enabled: true });
 }
 
-function visibleHosts(db: Db, account: Account, brandIds: string[]): Document[] {
-  const showTestHosts = process.env.NODE_ENV === "development" && db.databaseName === "connecto_dev" &&
+export const discoveryFixtureHostId = /^demo_day10_host_\d{2}$/;
+
+export function developmentDiscoveryFixturesEnabled(db: Db) {
+  return process.env.NODE_ENV === "development" && db.databaseName === "connecto_dev" &&
     process.env.MONGODB_URI?.startsWith("mongodb://127.0.0.1:27017/") && process.env.CONNECTO_DEV_DISCOVERY_FIXTURES === "true";
-  const listingScope = showTestHosts
-    ? { $or: [{ isDummy: false }, { isDummy: true, id: /^demo_day10_host_\d{2}$/ }] }
+}
+
+function visibleHosts(db: Db, account: Account, brandIds: string[]): Document[] {
+  const listingScope = developmentDiscoveryFixturesEnabled(db)
+    ? { $or: [{ isDummy: false }, { isDummy: true, id: discoveryFixtureHostId }] }
     : { isDummy: false };
   return [
     { $lookup: {

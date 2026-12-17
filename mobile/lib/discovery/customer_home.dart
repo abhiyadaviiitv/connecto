@@ -143,15 +143,21 @@ class _CustomerHomeState extends State<CustomerHome> {
           for (final host in _hosts.values)
             Card(
               child: InkWell(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => HostDetailScreen(
-                      token: widget.token,
-                      hostId: host.id,
-                      account: widget.account,
+                onTap: () async {
+                  final blocked = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => HostDetailScreen(
+                        token: widget.token,
+                        hostId: host.id,
+                        account: widget.account,
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                  if (mounted && blocked == true) {
+                    setState(() => _hosts.remove(host.id));
+                    await _load(1);
+                  }
+                },
                 child: ListTile(
                   leading: const CircleAvatar(
                     child: Icon(Icons.person_outline),
