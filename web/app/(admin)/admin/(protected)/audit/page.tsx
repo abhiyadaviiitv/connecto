@@ -1,6 +1,7 @@
 import { previewMessageRetention } from "../../../../../src/server/modules/chat/retention";
 import Link from "next/link";
-import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
+import { getAdminId, requireAdmin } from "../../../../../src/server/modules/auth/admin";
+import { maxAuditExportRows } from "../../../../../src/server/modules/admin/operations";
 import { getDatabase } from "../../../../../src/server/shared/db";
 
 const pageSize = 25;
@@ -8,6 +9,7 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeS
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ page?: string; cutoff?: string; action?: string }> }) {
   await requireAdmin("audit.read");
+  const canExport = await getAdminId("audit.export");
   const params = await searchParams;
   const requested = Number(params.page);
   const signIns = params.action === "staff_sign_in";
@@ -29,6 +31,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         <Link href="/admin/audit" aria-current={!signIns ? "page" : undefined}>All events</Link>
         <Link href="/admin/audit?action=staff_sign_in" aria-current={signIns ? "page" : undefined}>Staff sign-ins</Link>
       </nav>
+      {canExport && <form action="/api/admin/audit-export" method="post" className="host-review-form">
+        <p>The CSV contains up to {maxAuditExportRows} recent audit events and omits event metadata.</p>
+        <label>Export reason <textarea name="reason" required minLength={5} maxLength={500} rows={2} /></label>
+        <div className="host-review-actions"><button>Download audit CSV</button></div>
+      </form>}
       <form action="/admin/audit" className="host-review-form">
         <label>Preview messages created before (UTC)
           <input name="cutoff" type="date" required defaultValue={retention ? params.cutoff : undefined} />
