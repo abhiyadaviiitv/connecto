@@ -9,8 +9,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-if (file("google-services.json").isFile) {
+val hasMainGoogleServices = file("google-services.json").isFile
+val brandGoogleServices = listOf("brandA", "brandB", "brandC").associateWith {
+    file("src/$it/google-services.json").isFile
+}
+if (hasMainGoogleServices || brandGoogleServices.values.any { it }) {
     apply(plugin = "com.google.gms.google-services")
+    tasks.configureEach {
+        val brand = brandGoogleServices.keys.firstOrNull {
+            name.startsWith("process" + it.replaceFirstChar(Char::uppercase))
+                && name.endsWith("GoogleServices")
+        }
+        if (brand != null) {
+            onlyIf { brandGoogleServices.getValue(brand) || (brand == "brandA" && hasMainGoogleServices) }
+        }
+    }
 }
 
 
@@ -83,6 +96,24 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "brand"
+    productFlavors {
+        create("brandA") {
+            dimension = "brand"
+            manifestPlaceholders["connectoAppName"] = "Connecto"
+        }
+        create("brandB") {
+            dimension = "brand"
+            applicationIdSuffix = ".brandb"
+            manifestPlaceholders["connectoAppName"] = "Connecto B"
+        }
+        create("brandC") {
+            dimension = "brand"
+            applicationIdSuffix = ".brandc"
+            manifestPlaceholders["connectoAppName"] = "Connecto C"
+        }
     }
 
     buildTypes {

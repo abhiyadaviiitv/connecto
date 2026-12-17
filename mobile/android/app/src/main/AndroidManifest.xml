@@ -6,9 +6,9 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <application
-        android:label="connecto_mobile"
+        android:label="${connectoAppName}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/brand_launcher">
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"
             android:value="true" />

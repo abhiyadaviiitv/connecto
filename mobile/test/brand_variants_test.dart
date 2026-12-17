@@ -1,0 +1,21 @@
+import 'package:connecto_mobile/brand.dart';
+import 'package:connecto_mobile/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  for (final brand in Brand.values) {
+    testWidgets('${brand.title} shares sign-in and role navigation', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(ConnectoApp(brand: brand, showVideoTest: false));
+      expect(find.text(brand.title), findsOneWidget);
+      expect(find.byIcon(brand.mark), findsOneWidget);
+      await tester.tap(find.text('Sign in or create an account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Email'), findsOneWidget);
+    });
+  }
+}
