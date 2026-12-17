@@ -56,6 +56,11 @@ button:disabled { cursor: default; opacity: .55; }
 .admin-table th, .admin-table td { padding: .7rem .6rem; border-bottom: 1px solid var(--line); }
 .admin-table th { color: var(--muted); font-size: .9rem; }
 .admin-table td:last-child { white-space: nowrap; }
+.account-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: end; gap: 1rem; }
+.account-filters label { display: grid; gap: .4rem; font-weight: 650; }
+.account-filters :is(input, select) { width: 100%; min-height: 2.75rem; padding: .5rem .65rem; font: inherit; border-radius: .6rem; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.account-filter-actions { align-items: center; margin: 0; }
+.admin-table th[scope="row"] { overflow-wrap: anywhere; }
 
 .admin-login { width: min(calc(100% - 2rem), 28rem); margin: clamp(2rem, 12vh, 8rem) auto; padding: clamp(1.25rem, 6vw, 2.5rem); }
 .admin-login h1 { margin-block: 1.25rem; }
