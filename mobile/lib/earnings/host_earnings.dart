@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../auth/native_providers.dart';
 import '../design/connecto_theme.dart';
 import '../design/money.dart';
 
@@ -17,11 +20,37 @@ class HostEarnings extends StatefulWidget {
   State<HostEarnings> createState() => _HostEarningsState();
 }
 
-class _HostEarningsState extends State<HostEarnings> {
+class _HostEarningsState extends State<HostEarnings>
+    with WidgetsBindingObserver {
   final _api = MockEarningsApi();
   final _http = http.Client();
   late final _liveApi = EarningsApi(_http);
   late var _snapshot = _load();
+  StreamSubscription<RemoteMessage>? _withdrawalUpdates;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.live) return;
+    WidgetsBinding.instance.addObserver(this);
+    if (NativeProviders.available) {
+      _withdrawalUpdates = FirebaseMessaging.onMessage.listen((message) {
+        if (mounted && message.data['event'] == 'withdrawal_status') _refresh();
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  void _refresh() {
+    final next = _load();
+    setState(() {
+      _snapshot = next;
+    });
+  }
 
   Future<EarningsData> _load() async {
     if (widget.live) return _liveApi.load();
@@ -41,6 +70,8 @@ class _HostEarningsState extends State<HostEarnings> {
 
   @override
   void dispose() {
+    if (widget.live) WidgetsBinding.instance.removeObserver(this);
+    unawaited(_withdrawalUpdates?.cancel());
     _http.close();
     super.dispose();
   }
@@ -54,7 +85,7 @@ class _HostEarningsState extends State<HostEarnings> {
         if (snapshot.hasError) {
           return Center(
             child: TextButton(
-              onPressed: () => setState(() => _snapshot = _load()),
+              onPressed: _refresh,
               child: const Text('Could not load earnings. Retry'),
             ),
           );
@@ -62,6 +93,7 @@ class _HostEarningsState extends State<HostEarnings> {
         if (data == null) {
           return const Center(child: CircularProgressIndicator());
         }
+        final refreshing = snapshot.connectionState == ConnectionState.waiting;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -69,6 +101,10 @@ class _HostEarningsState extends State<HostEarnings> {
               icon: Icons.account_balance_wallet_outlined,
               title: 'Host earnings',
             ),
+            if (refreshing)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Updating earnings',
+              ),
             if (!widget.live)
               const Text(
                 'Demo earnings. Balances reset when you leave the host account.',
@@ -89,7 +125,8 @@ class _HostEarningsState extends State<HostEarnings> {
             ),
             FilledButton(
               onPressed:
-                  data.payoutAccounts.isEmpty ||
+                  refreshing ||
+                      data.payoutAccounts.isEmpty ||
                       data.availablePaise <
                           (widget.live ? 1 : MockEarningsApi.minimumPaise)
                   ? null
@@ -106,10 +143,7 @@ class _HostEarningsState extends State<HostEarnings> {
                             ),
                           );
                       if (mounted && submitted != null) {
-                        final snapshot = _load();
-                        setState(() {
-                          _snapshot = snapshot;
-                        });
+                        _refresh();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -130,7 +164,7 @@ class _HostEarningsState extends State<HostEarnings> {
               ),
             if (widget.live) ...[
               TextButton(
-                onPressed: () => setState(() => _snapshot = _load()),
+                onPressed: refreshing ? null : _refresh,
                 child: const Text('Refresh earnings'),
               ),
               Text(
