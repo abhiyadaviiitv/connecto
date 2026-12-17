@@ -2,6 +2,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -72,6 +73,13 @@ androidComponents {
     }
 }
 
+val releaseSigningFile = rootProject.file("key.properties")
+val releaseSigning = if (releaseSigningFile.isFile) {
+    Properties().apply { releaseSigningFile.inputStream().use { load(it) } }
+} else {
+    null
+}
+
 android {
     namespace = "com.example.connecto_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -116,11 +124,21 @@ android {
         }
     }
 
+    val releaseKey = releaseSigning?.let { properties ->
+        signingConfigs.create("release") {
+            fun requiredProperty(name: String): String =
+                properties.getProperty(name)?.takeIf { it.isNotBlank() }
+                    ?: error("Missing $name in android/key.properties.")
+            storeFile = rootProject.file(requiredProperty("storeFile"))
+            storePassword = requiredProperty("storePassword")
+            keyAlias = requiredProperty("keyAlias")
+            keyPassword = requiredProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseKey
         }
     }
 }

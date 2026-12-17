@@ -14,8 +14,8 @@ enum Brand {
 
   static Brand get current =>
       switch (appFlavor ?? const String.fromEnvironment('CONNECTO_BRAND')) {
-        'brandB' || 'demo_b' => Brand.demoB,
-        'brandC' || 'demo_c' => Brand.demoC,
+        'brandB' || 'brandb' || 'demo_b' => Brand.demoB,
+        'brandC' || 'brandc' || 'demo_c' => Brand.demoC,
         _ => Brand.connecto,
       };
 }
