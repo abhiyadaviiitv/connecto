@@ -31,7 +31,7 @@ const wholeRupees = new Intl.NumberFormat("en-IN");
 
 async function createSample() {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("withdrawals.review");
   let result = "created";
   try {
     await addDemoWithdrawal(getDatabase(), adminId);
@@ -43,7 +43,7 @@ async function createSample() {
 
 async function saveDecision(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("withdrawals.review");
   const target = withdrawalStatus.safeParse(form.get("status")).data ?? "pending";
   let status: typeof target = target === "paid" ? "processing" : target === "processing" ? "approved" : "pending";
   let result = "saved";
@@ -78,7 +78,7 @@ async function saveDecision(form: FormData) {
 export default async function WithdrawalsPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; result?: string }>;
 }) {
-  await requireAdmin();
+  await requireAdmin("withdrawals.review");
   const params = await searchParams;
   const status = withdrawalStatus.safeParse(params.status).data ?? "pending";
   const requestedPage = Number(params.page);

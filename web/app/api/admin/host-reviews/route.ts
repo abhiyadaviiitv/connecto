@@ -11,7 +11,7 @@ const decisionBody = z.strictObject({ reviewId: hostReviewId, decision: z.unknow
 
 export async function GET(request: Request) {
   try {
-    if (!await getAdminId()) throw new HttpError(403, "ADMIN_REQUIRED", "An active staff account is required");
+    if (!await getAdminId("hosts.review")) throw new HttpError(403, "ADMIN_REQUIRED", "Host review permission is required");
     const { searchParams } = new URL(request.url);
     const parsed = query.safeParse({ status: searchParams.get("status") ?? "pending", page: searchParams.get("page") ?? "1" });
     if (!parsed.success) throw new HttpError(400, "INVALID_REVIEW_QUERY", "Choose a valid status and page");
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const adminId = await getAdminId();
+    const adminId = await getAdminId("hosts.review");
     if (!adminId) throw new HttpError(403, "ADMIN_REQUIRED", "An active staff account is required");
     if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
       throw new HttpError(415, "JSON_REQUIRED", "Send the review decision as JSON");

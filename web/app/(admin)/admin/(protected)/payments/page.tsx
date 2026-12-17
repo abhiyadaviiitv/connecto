@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
@@ -33,7 +33,7 @@ function statusFilter(value: unknown) {
 
 async function savePackage(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("payments.write");
   let result = "saved";
   try {
     await saveRechargePackage(getDatabase(), adminId, {
@@ -50,7 +50,7 @@ async function savePackage(form: FormData) {
 
 async function refundPayment(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("payments.write");
   const db = getDatabase();
   let result = "refunded";
   try {
@@ -92,7 +92,7 @@ function PackageForm({ item, brands, page }: { item?: Finance["packages"][number
 }
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ view?: string; status?: string; page?: string; result?: string }> }) {
-  await requireAdmin();
+  await requireAdmin("finance.read");
   const params = await searchParams;
   const packagesView = params.view === "packages";
   const status = statusFilter(params.status);

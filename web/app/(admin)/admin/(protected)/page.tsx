@@ -1,26 +1,29 @@
 import Link from "next/link";
-import { requireAdmin } from "../../../../src/server/modules/auth/admin";
+import { redirect } from "next/navigation";
+import { getStaffAccess } from "../../../../src/server/modules/auth/admin";
 import { listHostReviews } from "../../../../src/server/modules/verification/host-review";
 import { listWithdrawals } from "../../../../src/server/modules/withdrawals/review";
 import { getDatabase } from "../../../../src/server/shared/db";
 
-export default async function AdminHome() {
-  await requireAdmin();
+export default async function AdminHome({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
+  const access = await getStaffAccess();
+  if (!access) redirect("/admin/login");
+  const { denied } = await searchParams;
   const db = getDatabase();
   const [hosts, withdrawals] = await Promise.all([
-    listHostReviews(db, "pending", 1),
-    listWithdrawals(db, "pending", 1),
+    access.permissions.includes("hosts.review") ? listHostReviews(db, "pending", 1) : null,
+    access.permissions.includes("withdrawals.review") ? listWithdrawals(db, "pending", 1) : null,
   ]);
   const queues = [
-    { title: "Host applications", href: "/admin/host-reviews", count: hosts.reviews.length, more: hosts.hasNextPage },
-    { title: "Withdrawals", href: "/admin/withdrawals", count: withdrawals.withdrawals.length, more: withdrawals.hasNextPage },
+    ...(hosts ? [{ title: "Host applications", href: "/admin/host-reviews", count: hosts.reviews.length, more: hosts.hasNextPage }] : []),
+    ...(withdrawals ? [{ title: "Withdrawals", href: "/admin/withdrawals", count: withdrawals.withdrawals.length, more: withdrawals.hasNextPage }] : []),
   ];
   const pending = [
-    ...hosts.reviews.slice(0, 5).map((row) => ({
+    ...(hosts?.reviews ?? []).slice(0, 5).map((row) => ({
       id: `host-${row.id}`, name: row.displayName, type: "Host application",
       href: "/admin/host-reviews", date: row.createdAt,
     })),
-    ...withdrawals.withdrawals.slice(0, 5).map((row) => ({
+    ...(withdrawals?.withdrawals ?? []).slice(0, 5).map((row) => ({
       id: `withdrawal-${row.id}`, name: row.hostName, type: row.demo ? "Demo withdrawal" : "Withdrawal",
       href: "/admin/withdrawals", date: row.createdAt,
     })),
@@ -32,6 +35,7 @@ export default async function AdminHome() {
         <h1>Overview</h1>
         <p>Review pending host applications and withdrawal requests.</p>
       </header>
+      {denied === "1" && <p role="alert">Your staff role does not have permission to open that page.</p>}
       <div className="admin-overview-grid">
         {queues.map(({ title, href, count, more }) => (
           <article className="admin-queue" key={href}>
