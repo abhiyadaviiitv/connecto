@@ -89,6 +89,37 @@ test("call requests, ownership, expiry, and reservation races", async () => {
     assert.equal(await db.collection("host_reservations").countDocuments(), 0);
     assert.equal(await getActiveCall(db, host), null);
 
+    const otherBrand = "other-brand";
+    await db.collection("brands").insertOne({ id: otherBrand, name: "Other", slug: "other", enabled: true, theme: {}, createdAt: now });
+    await db.collection("users").updateOne({ id: hostId }, { $addToSet: { brandIds: otherBrand } });
+    await db.collection("rate_rules").insertOne({
+      id: "other-video", brandId: otherBrand, service: "video", minPaise: 100, maxPaise: 1500,
+      hostEditable: true, unit: "minute", billingIncrementSeconds: 60, createdAt: now,
+    });
+    const audioRequest = { hostId, brandId: otherBrand, service: "audio" as const, rateVersion: 1 };
+    await db.collection("service_rates").insertOne({
+      hostId, service: "audio", rateVersion: 1, amountPaise: 500, currency: "INR", unit: "minute", enabled: true, updatedAt: now,
+    });
+    await db.collection("rate_rules").insertOne({
+      id: "other-audio", brandId: otherBrand, service: "audio", minPaise: 100, maxPaise: 1500,
+      hostEditable: true, unit: "minute", billingIncrementSeconds: 60, createdAt: now,
+    });
+    await db.collection("revenue_share_rules").insertOne({
+      id: "other-audio", brandId: otherBrand, service: "audio", hostShareBps: 5000, effectiveAt: now, createdAt: now,
+    });
+    await db.collection("host_availability").updateOne({ hostId }, { $set: { audioEnabled: true, lastSeenAt: new Date() } });
+    const caller = { ...winner, brandIds: [otherBrand] };
+    const sharedHost = { ...host, brandIds: [brandId, otherBrand] };
+    const audio = await requestCall(db, caller, audioRequest, "cross-brand-audio");
+    assert.equal(audio.call.priceSnapshot.amountPaise, 500);
+    assert.equal((await getActiveCall(db, sharedHost))?.id, audio.call.id);
+    await assert.rejects(getCall(db, { ...sharedHost, id: "other-host" }, audio.call.id), { code: "CALL_NOT_FOUND" });
+    assert.equal((await updateCall(db, sharedHost, audio.call.id, "accept")).status, "accepted");
+    const [crossCustomerRoom, crossHostRoom] = await Promise.all([
+      getRtcRoomAccess(db, caller, audio.call.id), getRtcRoomAccess(db, sharedHost, audio.call.id),
+    ]);
+    assert.equal(crossCustomerRoom.channel, crossHostRoom.channel);
+    await updateCall(db, caller, audio.call.id, "end");
     const declined = await requestCall(db, loser, request, "declined");
     assert.equal((await updateCall(db, host, declined.call.id, "decline")).status, "rejected");
 
@@ -131,14 +162,14 @@ test("call requests, ownership, expiry, and reservation races", async () => {
     const revision = { hostId, service: "video", amountPaise: 850, rateVersion: 1 };
     await assert.rejects(updateApprovedRate(db, winner.id, revision), { code: "ADMIN_REQUIRED" });
     await assert.rejects(updateApprovedRate(db, "admin", { ...revision, amountPaise: 1501 }), { code: "RATE_OUT_OF_RANGE" });
-    assert.equal((await listAdminRates(db, 1))[0]?.amountPaise, 700);
+    assert.equal((await listAdminRates(db, 1)).find(rate => rate.service === "video")?.amountPaise, 700);
     const updates = await Promise.allSettled([
       updateApprovedRate(db, "admin", revision), updateApprovedRate(db, "admin", revision),
     ]);
     assert.equal(updates.filter(result => result.status === "fulfilled").length, 1);
     assert.ok(updates.some(result => result.status === "rejected" && result.reason.code === "RATE_CHANGED"));
-    assert.equal((await listAdminRates(db, 1))[0]?.amountPaise, 850);
-    assert.equal((await getEnabledHostRates(hostId, db))[0]?.amountPaise, 850);
+    assert.equal((await listAdminRates(db, 1)).find(rate => rate.service === "video")?.amountPaise, 850);
+    assert.equal((await getEnabledHostRates(hostId, db)).find(rate => rate.service === "video")?.amountPaise, 850);
     assert.equal((await getCall(db, winner, call.id)).priceSnapshot.amountPaise, 700);
     await assert.rejects(requestCall(db, winner, request, "stale-rate"), { code: "RATE_CHANGED" });
     const priced = await requestCall(db, winner, { ...request, rateVersion: 2 }, "new-rate");

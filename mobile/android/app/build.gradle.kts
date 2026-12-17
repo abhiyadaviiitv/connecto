@@ -2,6 +2,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -9,8 +10,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-if (file("google-services.json").isFile) {
+val hasMainGoogleServices = file("google-services.json").isFile
+val brandGoogleServices = listOf("brandA", "brandB", "brandC").associateWith {
+    file("src/$it/google-services.json").isFile
+}
+if (hasMainGoogleServices || brandGoogleServices.values.any { it }) {
     apply(plugin = "com.google.gms.google-services")
+    tasks.configureEach {
+        val brand = brandGoogleServices.keys.firstOrNull {
+            name.startsWith("process" + it.replaceFirstChar(Char::uppercase))
+                && name.endsWith("GoogleServices")
+        }
+        if (brand != null) {
+            onlyIf { brandGoogleServices.getValue(brand) || (brand == "brandA" && hasMainGoogleServices) }
+        }
+    }
 }
 
 
@@ -59,6 +73,13 @@ androidComponents {
     }
 }
 
+val releaseSigningFile = rootProject.file("key.properties")
+val releaseSigning = if (releaseSigningFile.isFile) {
+    Properties().apply { releaseSigningFile.inputStream().use { load(it) } }
+} else {
+    null
+}
+
 android {
     namespace = "com.example.connecto_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -85,11 +106,39 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "brand"
+    productFlavors {
+        create("brandA") {
+            dimension = "brand"
+            manifestPlaceholders["connectoAppName"] = "Connecto"
+        }
+        create("brandB") {
+            dimension = "brand"
+            applicationIdSuffix = ".brandb"
+            manifestPlaceholders["connectoAppName"] = "Connecto B"
+        }
+        create("brandC") {
+            dimension = "brand"
+            applicationIdSuffix = ".brandc"
+            manifestPlaceholders["connectoAppName"] = "Connecto C"
+        }
+    }
+
+    val releaseKey = releaseSigning?.let { properties ->
+        signingConfigs.create("release") {
+            fun requiredProperty(name: String): String =
+                properties.getProperty(name)?.takeIf { it.isNotBlank() }
+                    ?: error("Missing $name in android/key.properties.")
+            storeFile = rootProject.file(requiredProperty("storeFile"))
+            storePassword = requiredProperty("storePassword")
+            keyAlias = requiredProperty("keyAlias")
+            keyPassword = requiredProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseKey
         }
     }
 }
@@ -101,6 +150,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":firebase_messaging"))
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.mediapipe:tasks-vision:0.10.32")
 }
 

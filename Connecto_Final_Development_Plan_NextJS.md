@@ -550,6 +550,19 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [x] **Day 29 local release rehearsal.** The pinned Node 24.11.1 runtime built and started the production web app against an isolated loopback MongoDB database. Schema setup ran twice for all 47 collections. Health, the unauthenticated staff redirect, mobile authentication, the production RTC guard, and the independent expiry worker passed. The worker released the reservation and logged one missed call with zero charges.
+- [x] **Day 29 release configuration and store checklist.** The config check rejected the development environment and accepted synthetic release settings. The production paid-call regression verified that the API creates neither a session nor a reservation while live RTC billing is unavailable. The backend and mobile runbooks contain the deployment and store checks.
+- [x] **Day 29 Android compile check.** Built and inspected the unsigned Brand A release app bundle, build 4011, using a reserved test API hostname. The build is a local compilation artifact.
+- [ ] **Day 29 release acceptance.** Hosted rehearsal, published policies and store assets, approved Android upload keys and Apple provisioning, live provider and staff credentials, and signed Android/iOS verification remain open. Production staff session issuance, live recharge/refund processing, and production RTC billing are release blockers.
+
+- [x] **Day 28 local billing recovery and reconciliation.** Two workers processed a 24-call fixture across all three brands. A failed transaction left its wallet and call untouched. A new worker recovered that call exactly once. The report reconciled 14,400 paise in charges, split evenly between host earnings and platform commission, with zero mismatches for the fixture. Separate checks flagged a debit to the wrong wallet and a credit to the wrong host.
+- [x] **Day 28 local admin and Android permission checks.** The admin route redirects requests without a session to sign-in. Backend access regressions passed. Brand A build 4010 opened on the emulator and the Android notification permission remained granted. The notification service test verified that signing in again restores registration without another prompt.
+- [ ] **Day 28 acceptance still open.** Verify live Firebase delivery after signing out and back in without tapping the bell, repeated heads-up calls over another app, and the reconciliation page with a signed-in admin. Staging, client load targets, full-app localization, and iOS device verification remain pending.
+
+- [x] **Day 27 backend regression.** Type checking and nine local checks passed for brand authorization, call reservations, chat permissions, connected-call billing, notification preferences, recharge, staff access, wallet operations, and withdrawal review.
+
+- [ ] **Cross-brand Android notifications.** The host Home banner regression, all 20 mobile tests, and the backend call integration test passed. On build 4008, Abhijeet confirmed the host Home banner, one heads-up call over another app, and chat notifications. A subsequent background call did not pop up. Recheck repeated background calls and both actions after the Day 27 notification handoff fix. Test within the current two-minute host presence window.
+
 - [x] **Day 13 wallet backend.** Added the authenticated customer balance endpoint and transactional INR ledger. Isolated MongoDB tests passed for retries, concurrent debits, existing balances, and amount limits.
 
 - [x] **Day 12 server-owned chat.** Implemented private text and image sharing, participant checks, retry deduplication, history pagination, and idempotent chat closure. The MongoDB integration test verified text and image access, replay, and read-only history after closure.

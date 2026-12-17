@@ -15,12 +15,18 @@ class CallSession {
     : id = data['id'] as String,
       status = data['status'] as String,
       endReason = data['endReason'] as String?,
-      service = data['service'] as String;
+      service = data['service'] as String,
+      callerName = data['callerName'] as String?,
+      ringingExpiresAt = DateTime.tryParse(
+        data['ringingExpiresAt'] as String? ?? '',
+      );
 
   final String id;
   final String status;
   final String? endReason;
   final String service;
+  final String? callerName;
+  final DateTime? ringingExpiresAt;
   bool get active =>
       status == 'ringing' || status == 'accepted' || status == 'connected';
 }
@@ -133,11 +139,8 @@ class CallClient {
     final token = await auth.currentUser?.getIdToken();
     if (token == null) throw const CallFailure('Sign in again to use calls.');
 
-    final uri = AuthClient.endpoint(path);
-    final request = http.Request(
-      method,
-      query == null ? uri : uri.replace(queryParameters: query),
-    );
+    final uri = AuthClient.endpoint(path, query: query);
+    final request = http.Request(method, uri);
     request.headers['Authorization'] = 'Bearer $token';
     if (key != null) request.headers['Idempotency-Key'] = key;
     if (body != null) {

@@ -1,3 +1,5 @@
+import '../brand.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -98,7 +100,7 @@ class AuthClient {
   );
   final http.Client _client;
 
-  static Uri endpoint(String path) {
+  static Uri endpoint(String path, {Map<String, String>? query}) {
     final api = Uri.tryParse(_apiOrigin);
     final local =
         kDebugMode &&
@@ -110,7 +112,23 @@ class AuthClient {
         api.userInfo.isNotEmpty) {
       throw const SignInFailure('Set CONNECTO_API_ORIGIN before signing in.');
     }
-    return api.replace(path: path, query: null, fragment: null);
+    const override = String.fromEnvironment('CONNECTO_API_BRAND_ID');
+    final brand = override.isNotEmpty
+        ? override
+        : switch (Brand.configuredFlavor) {
+            'brandA' || 'branda' || 'demo_a' => 'demo_brand_a',
+            'brandB' || 'brandb' || 'demo_b' => 'demo_brand_b',
+            'brandC' || 'brandc' || 'demo_c' => 'demo_brand_c',
+            _ => '',
+          };
+    final parameters = {...?query, if (brand.isNotEmpty) 'brand': brand};
+    return Uri(
+      scheme: api.scheme,
+      host: api.host,
+      port: api.hasPort ? api.port : null,
+      path: path,
+      queryParameters: parameters.isEmpty ? null : parameters,
+    );
   }
 
   Future<SignedInAccount> resolveIdentity(String token) async {
@@ -124,6 +142,14 @@ class AuthClient {
     if (result.statusCode != 200) {
       final error = data['error'];
       final code = error is Map<String, dynamic> ? error['code'] : null;
+      if (code == 'BRAND_FORBIDDEN') {
+        throw const SignInFailure(
+          'This account does not have access to this brand.',
+        );
+      }
+      if (code == 'BRAND_UNAVAILABLE') {
+        throw const SignInFailure('This brand is currently unavailable.');
+      }
       if (code == 'VERIFICATION_REQUIRED') {
         throw const SignInFailure(
           'Open the verification email, then sign in again.',
@@ -212,8 +238,7 @@ class AuthClient {
   }) async {
     final response = await _client
         .get(
-          endpoint('/api/hosts/discover')
-              .replace(queryParameters: {...filters, 'page': '$page'}),
+          endpoint('/api/hosts/discover', query: {...filters, 'page': '$page'}),
           headers: {'Authorization': 'Bearer $token'},
         )
         .timeout(const Duration(seconds: 15));

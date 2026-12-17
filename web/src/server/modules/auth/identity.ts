@@ -1,3 +1,4 @@
+import { requestedBrand, scopeBrandMembership } from "../../shared/brand-context";
 import type { Db } from "mongodb";
 import { developmentConsentEnabled, developmentConsentVersion } from "../onboarding/policy";
 import { getDatabase } from "../../shared/db";
@@ -34,7 +35,7 @@ export async function verifyFirebaseIdentity(request: Request) {
   return claims;
 }
 
-export async function authenticate(request: Request) {
+export async function authenticate(request: Request, scopeToRequestedBrand = true) {
   const claims = await verifyFirebaseIdentity(request);
   const database = getDatabase();
   const identity = await database.collection<{ userId: string }>("auth_identities")
@@ -47,7 +48,12 @@ export async function authenticate(request: Request) {
   if (!account || ["suspended", "deleted"].includes(account.accountStatus)) {
     throw new HttpError(403, "ACCOUNT_UNAVAILABLE", "This account is unavailable");
   }
-  return account;
+  const brandId = requestedBrand(request);
+  const brandIds = scopeBrandMembership(account.brandIds, brandId);
+  if (brandId && !await database.collection("brands").findOne({ id: brandId, enabled: true }, { projection: { _id: 1 } })) {
+    throw new HttpError(403, "BRAND_UNAVAILABLE", "This brand is unavailable");
+  }
+  return { ...account, brandIds: scopeToRequestedBrand ? brandIds : account.brandIds };
 }
 
 export async function hasInteractionAgeEligibility(db: Db, account: Pick<Account, "id" | "role" | "ageVerified">) {
@@ -72,8 +78,8 @@ export async function hasInteractionAgeEligibility(db: Db, account: Pick<Account
   ]);
   return adult !== null && policies.length === 2;
 }
-export async function requireCallAccount(request: Request) {
-  const account = await authenticate(request);
+export async function requireCallAccount(request: Request, scopeToRequestedBrand = true) {
+  const account = await authenticate(request, scopeToRequestedBrand);
   if (!account) throw new HttpError(403, "ONBOARDING_REQUIRED", "Complete onboarding before calling");
   if (
     (account.role !== "customer" && account.role !== "host") ||

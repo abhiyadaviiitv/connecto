@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../privacy/privacy_client.dart';
+import '../privacy/privacy_copy.dart';
+import '../privacy/privacy_screen.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
@@ -27,6 +30,8 @@ class _CustomerSettingsState extends State<CustomerSettings>
   String? _permissionError;
   bool _saving = false;
   bool _checkingPermission = false;
+  String _locale = 'en';
+  String _text(PrivacyText text) => privacyText(_locale, text);
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -36,6 +41,16 @@ class _CustomerSettingsState extends State<CustomerSettings>
     WidgetsBinding.instance.addObserver(this);
     _load();
     _checkPermission();
+    _loadLocale();
+  }
+
+  Future<void> _loadLocale() async {
+    try {
+      final data = await PrivacyClient(_http).load();
+      if (mounted) setState(() => _locale = data.locale);
+    } catch (_) {
+      // The current language remains usable while preferences are unreachable.
+    }
   }
 
   @override
@@ -98,19 +113,19 @@ class _CustomerSettingsState extends State<CustomerSettings>
   Widget build(BuildContext context) {
     final preferences = _preferences;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(_text(PrivacyText.settings))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const ScreenIntro(
+            ScreenIntro(
               icon: Icons.manage_accounts_outlined,
-              title: 'Account preferences',
+              title: _text(PrivacyText.preferences),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person_outline),
-              title: const Text('Edit profile'),
+              title: Text(_text(PrivacyText.editProfile)),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) =>
@@ -118,9 +133,20 @@ class _CustomerSettingsState extends State<CustomerSettings>
                 ),
               ),
             ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: Text(_text(PrivacyText.title)),
+              onTap: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                );
+                if (mounted) await _loadLocale();
+              },
+            ),
             const Divider(),
             Text(
-              'Notifications',
+              _text(PrivacyText.notifications),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             if (_android) ...[
@@ -153,13 +179,13 @@ class _CustomerSettingsState extends State<CustomerSettings>
             ],
             if (preferences != null)
               for (final (label, key, value) in [
-                ('Calls', 'calls', preferences.calls),
-                ('Messages', 'messages', preferences.messages),
-                ('Promotions', 'promotions', preferences.promotions),
+                (PrivacyText.calls, 'calls', preferences.calls),
+                (PrivacyText.messages, 'messages', preferences.messages),
+                (PrivacyText.promotions, 'promotions', preferences.promotions),
               ])
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(label),
+                  title: Text(_text(label)),
                   value: value,
                   onChanged: _saving
                       ? null

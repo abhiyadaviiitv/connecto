@@ -1,3 +1,4 @@
+import { onboardingBrand, scopeBrandMembership } from "../../../src/server/shared/brand-context";
 import { verifyFirebaseIdentity } from "../../../src/server/modules/auth/identity";
 import { developmentConsentEnabled, developmentConsentVersion, initialConsentVersion } from "../../../src/server/modules/onboarding/policy";
 import { createOnboardingAccount } from "../../../src/server/modules/onboarding/service";
@@ -31,8 +32,7 @@ export async function POST(request: Request) {
   try {
     const claims = await verifyFirebaseIdentity(request);
     const { version } = publishedPolicy();
-    const brandId = process.env.ONBOARDING_BRAND_ID?.trim();
-    if (!brandId) throw new HttpError(503, "ONBOARDING_UNAVAILABLE", "Onboarding is unavailable for this brand");
+    const brandId = onboardingBrand(request);
     const db = getDatabase();
     const brand = await db.collection<{ id: string }>("brands").findOne({
       id: brandId,
@@ -40,12 +40,16 @@ export async function POST(request: Request) {
     });
     if (!brand) throw new HttpError(503, "ONBOARDING_UNAVAILABLE", "Onboarding is unavailable for this brand");
 
+    const sharedBrandIds = (process.env.ONBOARDING_ALLOWED_BRAND_IDS ?? "").split(",").map(id => id.trim()).filter(Boolean);
+    const brandIds = await db.collection("brands").distinct<string>("id", {
+      id: { $in: [brand.id, ...sharedBrandIds] }, enabled: true,
+    });
     const account = await createOnboardingAccount(db, {
       firebaseUid: claims.uid,
       displayName: typeof claims.name === "string" ? claims.name.trim() || "Connecto member" : "Connecto member",
-      brandIds: [brand.id],
+      brandIds,
     }, await request.json().catch(() => null), version);
-    return Response.json({ account, onboardingRequired: false }, { status: 201, headers });
+    return Response.json({ account: { ...account, brandIds: scopeBrandMembership(account.brandIds, brandId) }, onboardingRequired: false }, { status: 201, headers });
   } catch (error) {
     return respondToApiError(error);
   }

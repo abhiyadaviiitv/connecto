@@ -15,6 +15,7 @@ const links: { href: string; label: string; permission?: StaffPermission }[] = [
   { href: "/admin/reconciliation", label: "Reconciliation", permission: "finance.read" },
   { href: "/admin/audit", label: "Audit log", permission: "audit.read" },
   { href: "/admin/content", label: "Content", permission: "content.manage" },
+  { href: "/admin/privacy", label: "Privacy requests", permission: "privacy.review" },
 ];
 
 export default function AdminNav({ permissions }: { permissions: StaffPermission[] }) {

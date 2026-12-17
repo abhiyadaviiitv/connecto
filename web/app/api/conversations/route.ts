@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const conversations = await listConversations(getDatabase(), actor);
     return Response.json({ conversations }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const input = conversationRequest.safeParse(await request.json().catch(() => null));
     if (!input.success) return apiError(400, "INVALID_CONVERSATION", "Provide a host and brand");
     const { conversation, created } = await openConversation(getDatabase(), actor, input.data);

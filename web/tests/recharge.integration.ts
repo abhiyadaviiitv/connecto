@@ -69,6 +69,9 @@ test("recharge scope, server pricing and concurrent order retries", async () => 
     ]);
     assert.deepEqual(settlements[0], settlements[1]);
     assert.equal(settlements[0].status, "paid");
+    // A dropped response after commit must be recoverable through a fresh request.
+    assert.deepEqual(await latestSandboxOrder(db, actor), settlements[0]);
+    assert.deepEqual(await completeSandboxOrder(db, actor, first.order.id, "paid"), settlements[0]);
     assert.deepEqual(await getWalletBalance(db, actor.id), {
       currency: "INR", paidPaise: 10000, promoPaise: 1000, totalPaise: 11000,
     });
@@ -118,6 +121,8 @@ test("recharge scope, server pricing and concurrent order retries", async () => 
     });
     await Promise.all([refundSandboxRecharge(db, admin, refund), refundSandboxRecharge(db, admin, refund)]);
     assert.equal((await listFinance(db, 1, "refunded")).orders[0]?.refundReason, refund.reason);
+    assert.equal((await getWalletBalance(db, actor.id)).totalPaise, 0);
+    await assert.rejects(completeSandboxOrder(db, actor, first.order.id, "paid"), { code: "RECHARGE_RESULT_CONFLICT" });
     assert.equal((await getWalletBalance(db, actor.id)).totalPaise, 0);
     assert.equal(await db.collection("wallet_ledger_entries").countDocuments({ operationId: `recharge-refund:${first.order.id}` }), 1);
     assert.equal(await db.collection("audit_events").countDocuments({ action: "sandbox_recharge_refunded" }), 1);

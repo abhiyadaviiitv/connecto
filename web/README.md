@@ -36,7 +36,7 @@ The health route returns HTTP 200 with `{"status":"ok"}` when MongoDB responds t
 
 The local API base URL is `http://localhost:3000/api`. An Android emulator can use `http://10.0.2.2:3000/api`. See the [OpenAPI contract](../contracts/openapi.yaml).
 
-`npm run dev` and `npm start` run database setup before starting Next.js. Setup creates the collections, validators and indexes defined in `src/server/shared/schema.ts`. You can also run `npm run db:setup` directly. The pricing service reads enabled rates from `service_rates`. The mobile endpoint will call it after applying the shared host visibility and authorization rules.
+`npm run dev` runs database setup before starting Next.js. Setup creates the collections, validators and indexes defined in `src/server/shared/schema.ts`. For a release, run `npm run db:setup` explicitly once against the approved target database before starting the new web and worker processes. The pricing service reads enabled rates from `service_rates`. The mobile endpoint will call it after applying the shared host visibility and authorization rules.
 
 ### Dummy data (before authentication)
 
@@ -55,3 +55,18 @@ For a new feature, put the Route Handler in `app/api/<feature>/route.ts` and bus
 # Day 10 discovery fixtures
 
 For local phone testing, run `npm run db:seed -- --day10-discovery` against the loopback `connecto_dev` database. This adds ten fictional customers and ten fictional hosts with varied profiles and rates. Set `CONNECTO_DEV_DISCOVERY_FIXTURES=true` in the local `.env` and use `next dev` to show those hosts in discovery. Sign in with an existing Firebase test customer. The fixtures have no Firebase identities or live availability.
+
+## Day 29 release rehearsal
+
+From `web`, run the local MongoDB replica set and then the production-mode rehearsal.
+
+```powershell
+docker compose up -d --wait
+npm.cmd run release:rehearse
+```
+
+The rehearsal uses a fresh database on loopback and a separate build directory. It runs the schema setup twice, starts the production web build, checks health and authentication, and starts a separate worker to expire a synthetic call. The script stops the processes it started and drops its test database on exit.
+
+For a hosted rehearsal, configure the target database and provider credentials using the host's environment settings. Run `npm run release:check`, `npm run build`, then the reviewed `npm run db:setup` once. Start the web with `npm start` and run `npm run worker:calls` as a separate persistent process. Verify `/api/health` and the worker's startup log. Keep the previous build available before switching traffic. [Next.js deployment guide](https://nextjs.org/docs/app/getting-started/deploying)
+
+The configuration check validates settings without contacting providers. Production staff session issuance, the live recharge and refund provider, and production RTC billing are still release dependencies. The production API rejects new paid calls while billing is unavailable. Use staging and development accounts for paid-flow verification. Separate release verification is also needed for chat earnings and payout settlement.

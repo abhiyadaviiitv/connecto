@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/money.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -26,7 +27,6 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   final _http = http.Client();
   late final _client = CallClient(_http);
   final _host = TextEditingController(text: 'day5_host');
-  final _rate = TextEditingController(text: '1');
   late final Timer _poll;
   Timer? _presence;
   bool _sendingPresence = false;
@@ -131,18 +131,49 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _create(String service) => _run(() async {
     final host = widget.request?.hostId ?? _host.text.trim();
-    final rate = widget.request?.rateVersion ?? int.tryParse(_rate.text.trim());
-    if (host.isEmpty ||
-        rate == null ||
-        rate < 1 ||
-        widget.account.brandIds.isEmpty) {
-      throw const CallFailure('Enter a host ID and valid rate version.');
+    var rate = widget.request?.rateVersion;
+    var brandId = widget.request?.brandId;
+    if (host.isEmpty) throw const CallFailure('Enter a host ID.');
+    if (rate == null || brandId == null) {
+      final token = widget.account.profileToken;
+      if (token == null)
+        throw const CallFailure('Sign in again before calling.');
+      final details = await AuthClient(_http).hostDetails(token, host);
+      final rates = details.rates.where((item) => item.service == service);
+      final quote = rates.firstOrNull;
+      rate = quote?.rateVersion;
+      brandId = details.brandId;
+      if (rate == null ||
+          brandId == null ||
+          quote == null ||
+          !details.availableServices.contains(service)) {
+        throw const CallFailure('This host is unavailable for that call.');
+      }
+      if (!mounted) return;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Start $service call?'),
+          content: Text('${formatPaise(quote.amountPaise)} / ${quote.unit}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Call'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || accepted != true) return;
     }
     final key =
         'mobile-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
     _call = await _client.create(
       hostId: host,
-      brandId: widget.request?.brandId ?? widget.account.brandIds.first,
+      brandId: brandId,
       service: service,
       rateVersion: rate,
       key: key,
@@ -172,7 +203,6 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
     _poll.cancel();
     _presence?.cancel();
     _host.dispose();
-    _rate.dispose();
     _http.close();
     super.dispose();
   }
@@ -204,11 +234,6 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
             TextField(
               controller: _host,
               decoration: const InputDecoration(labelText: 'Test host ID'),
-            ),
-            TextField(
-              controller: _rate,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Rate version'),
             ),
             const SizedBox(height: 12),
             FilledButton(

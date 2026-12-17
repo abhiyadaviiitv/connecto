@@ -1,3 +1,5 @@
+import 'calls/incoming_calls.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -13,6 +15,7 @@ import 'discovery/customer_home.dart';
 import 'earnings/host_earnings.dart';
 import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
+import 'privacy/privacy_screen.dart';
 import 'rtc/video_track_probe.dart';
 import 'settings/customer_settings.dart';
 import 'wallet/recharge_screen.dart';
@@ -46,47 +49,7 @@ class ConnectoApp extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Builder(
-                      builder: (context) {
-                        final theme = Theme.of(context);
-                        final colors = theme.colorScheme;
-                        return Container(
-                          padding: const EdgeInsets.all(28),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            gradient: LinearGradient(
-                              colors: [colors.primary, colors.tertiary],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.forum_outlined,
-                                size: 32,
-                                color: colors.onPrimary,
-                              ),
-                              const SizedBox(height: 24),
-                              Text(
-                                brand.title,
-                                style: theme.textTheme.headlineLarge?.copyWith(
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Discover hosts for chat, audio, and video conversations.',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                    _BrandWelcome(brand: brand),
                     const SizedBox(height: 24),
                     Builder(
                       builder: (context) => FilledButton(
@@ -132,6 +95,73 @@ class ConnectoApp extends StatelessWidget {
   }
 }
 
+class _BrandWelcome extends StatelessWidget {
+  const _BrandWelcome({required this.brand});
+
+  final Brand brand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final centered = brand == Brand.demoB;
+    final foreground = brand == Brand.connecto
+        ? colors.onPrimary
+        : centered
+        ? colors.onSecondaryContainer
+        : colors.onSurface;
+    final mark = Icon(brand.mark, size: 36, color: foreground);
+    final title = Text(
+      brand.title,
+      style: theme.textTheme.headlineLarge?.copyWith(color: foreground),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(centered ? 36 : 24),
+        color: centered ? colors.secondaryContainer : colors.surface,
+        border: brand == Brand.demoC
+            ? Border.all(color: colors.outlineVariant)
+            : null,
+        gradient: brand == Brand.connecto
+            ? LinearGradient(
+                colors: [colors.primary, colors.tertiary],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: centered
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          if (brand == Brand.demoC)
+            Row(
+              children: [
+                mark,
+                const SizedBox(width: 12),
+                Expanded(child: title),
+              ],
+            )
+          else ...[
+            mark,
+            const SizedBox(height: 24),
+            title,
+          ],
+          const SizedBox(height: 8),
+          Text(
+            'Discover hosts for chat, audio, and video conversations.',
+            textAlign: centered ? TextAlign.center : TextAlign.start,
+            style: theme.textTheme.bodyLarge?.copyWith(color: foreground),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 Widget _signedInHome(SignedInAccount account) {
   final profileToken = account.profileToken;
   if (account.status == 'active') {
@@ -144,11 +174,14 @@ Widget _signedInHome(SignedInAccount account) {
       );
     }
     if (account.role == 'host') {
-      return _RoleHome(
-        role: PreviewRole.host,
-        isPreview: false,
-        profileToken: profileToken,
+      return IncomingCalls(
         account: account,
+        child: _RoleHome(
+          role: PreviewRole.host,
+          isPreview: false,
+          profileToken: profileToken,
+          account: account,
+        ),
       );
     }
   }
@@ -168,6 +201,16 @@ Widget _signedInHome(SignedInAccount account) {
           DeviceNotificationsButton(brandIds: account.brandIds),
         if (account.role == 'host' && profileToken != null)
           _ProfileButton(token: profileToken, host: true),
+        if (account.role == 'host' && profileToken != null)
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Privacy',
+              icon: const Icon(Icons.privacy_tip_outlined),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+              ),
+            ),
+          ),
       ],
     ),
     body: ListView(
@@ -266,6 +309,12 @@ class _RoleHomeState extends State<_RoleHome> {
               label: 'Wallet',
               icon: Icons.account_balance_wallet_outlined,
               builder: (_) => const RechargeScreen(),
+            ),
+          if (!customer && token != null && !widget.isPreview)
+            (
+              label: 'Privacy',
+              icon: Icons.privacy_tip_outlined,
+              builder: (_) => const PrivacyScreen(),
             ),
         ];
     final Widget body;

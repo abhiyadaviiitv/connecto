@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
@@ -92,6 +95,23 @@ class _SignInScreenState extends State<SignInScreen> {
       );
       if (!mounted || created == null) return;
       account = created;
+    }
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        account.brandIds.isNotEmpty &&
+        ((account.role == 'customer' && account.status == 'active') ||
+            (account.role == 'host' &&
+                (account.status == 'active' || account.status == 'pending')))) {
+      unawaited(
+        DeviceNotifications.instance
+            .restore(
+              DeviceNotifications.brandFor(account.brandIds),
+              ScaffoldMessenger.of(context),
+            )
+            .catchError((Object _) {
+              // Keep account access available when push registration fails.
+            }),
+      );
     }
     await Navigator.of(
       context,

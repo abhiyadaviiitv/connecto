@@ -10,7 +10,11 @@ flutter analyze
 flutter run
 ```
 
-Use `--dart-define=CONNECTO_BRAND=demo_b` or `demo_c` to preview a second brand. For iOS, use a Mac with Xcode and generate its runner with `flutter create --platforms=ios --project-name=connecto_mobile --empty .`.
+Android defaults to `brandA`. Use `flutter run --flavor brandB` or `flutter run --flavor brandC` to preview the other variants. The development application IDs are `com.example.connecto_mobile`, `com.example.connecto_mobile.brandb`, and `com.example.connecto_mobile.brandc`, respectively. These builds use the same API origin configuration.
+
+For Firebase sign-in, use the Android configuration for each variant's application ID and debug signing fingerprint. Place each file in `android/app/src/<flavor>/google-services.json`. The existing `android/app/google-services.json` location remains supported for `brandA`. A variant can be built for UI previews without its Firebase configuration.
+
+For iOS, use the checked-in Runner project on a Mac with Xcode. The three development schemes are listed below.
 
 ## Email sign-up and sign-in
 
@@ -22,8 +26,6 @@ flutter run -d emulator-5554
 ```
 
 For a physical Android phone, substitute its device ID in both commands. If the device reconnects, run the forwarding command again. Use `--dart-define=CONNECTO_API_ORIGIN=<url>` to select a different backend. Open **Sign in or create an account**, create an account, click its email verification link, and sign in. A new verified identity reaches the onboarding screen. A linked active customer or host reaches the corresponding app navigation. The email flow uses the ID token for the account lookup. Returning to sign-in signs out of Firebase. The session stays available to refresh tokens for call requests while the signed-in screens are open.
-
-For iOS email sign-in, add the Apple app's `GoogleService-Info.plist` to the Xcode Runner target once the iOS runner exists. Use a backend URL reachable from the device.
 
 ## Android phone OTP and Google Sign-In
 
@@ -68,3 +70,56 @@ flutter run --no-resident -d <device-id>
 Android debug builds can request a video call from **Calls** once the development host has video availability and an enabled video rate. Grant camera and microphone access on both phones. Verify the remote view during movement and when the face leaves the frame. No raw video track is published. The first Android build downloads the pinned MediaPipe selfie segmentation model and verifies its SHA-256 checksum before packaging.
 
 The encoder targets 15 FPS. Debug logs tagged `Connecto masked video` and `Connecto mask pipeline` report fresh frames and processing times. Compare a physical sender with an emulator sender when investigating stutter. iOS masked video is pending.
+
+## Day 26 build and signing
+
+| Brand | Android flavor | iOS scheme | iOS development bundle ID |
+| --- | --- | --- | --- |
+| Connecto | `brandA` | `branda` | `com.example.connectoMobile` |
+| Connecto B | `brandB` | `brandb` | `com.example.connectoMobile.brandb` |
+| Connecto C | `brandC` | `brandc` | `com.example.connectoMobile.brandc` |
+
+From `mobile`, run `flutter pub get`. On Windows, run each Android check with the corresponding flavor:
+
+```powershell
+foreach ($brand in 'brandA', 'brandB', 'brandC') {
+    flutter build apk --debug --flavor $brand
+    if ($LASTEXITCODE -ne 0) { break }
+}
+```
+
+For Android release signing, put `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` in the ignored
+`android/key.properties` file. Use an absolute keystore path or a path relative to `mobile/android`.
+On Windows use forward slashes in the path. Run `flutter build appbundle --release --flavor brandA`,
+then repeat for B and C. All variants use the upload key configured for the current build.
+Use the approved upload key for each Play Console app. Without local signing settings, release
+outputs are unsigned. Use debug APKs for installation without release credentials. To inspect the signing certificates, run
+`gradlew.bat :app:signingReport` from `mobile/android` using Java 17 or later, such as Android Studio's bundled Java runtime.
+
+On macOS with Xcode and CocoaPods:
+
+```sh
+for brand in branda brandb brandc; do
+  flutter build ios --simulator --flavor "$brand" || break
+done
+```
+
+For device builds, open `ios/Runner.xcworkspace`. Select the scheme and set the Apple development
+team for that scheme's Runner build configurations in Signing & Capabilities. Register the final
+bundle ID and provisioning profile for each app before running `flutter build ipa --flavor branda`
+(or `brandb` or `brandc`). The simulator checks do not require signing.
+
+The Android and iOS IDs above are development identifiers. Release app IDs and signing material
+must come from the store accounts. The iOS build setup can be checked in preview mode.
+For iOS email sign-in, register the scheme's bundle ID in Firebase and place its plist at
+`ios/Firebase/<scheme>/GoogleService-Info.plist`. For example, use
+`ios/Firebase/brandb/GoogleService-Info.plist` for Connecto B. The build checks that the plist
+matches the bundle ID. Use a backend HTTPS URL reachable from the device via
+`--dart-define=CONNECTO_API_ORIGIN=<url>`. Keep local Firebase and signing files out of Git.
+
+## Day 29 store submission checklist
+
+- [ ] Confirm the approved display names, store app IDs, icons, launch artwork, version numbers, and screenshots for all three apps. Use fictional accounts in screenshots and record the approved public HTTPS API origin before signing. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+- [ ] Build and verify each signed Android App Bundle and iOS archive with the corresponding store account and Firebase registration. Supply iOS provisioning and verify on a physical iPhone before submission. Keep keystores and provisioning material outside Git.
+- [ ] Complete data disclosures for each listing. Cover sign-in and identity, camera and microphone, chat and image uploads, payment and payout data, and third-party SDKs. Confirm the in-app deletion path, the external Play deletion page, and what happens to retained records. [Google Play account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111) [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+- [ ] Walk through reporting and blocking, abuse handling, reviewer access, and support contact details. Confirm how each store treats wallet top-ups, paid chat, and live one-to-one calls before enabling payment in a release build. [Google Play Developer Program Policy](https://support.google.com/googleplay/android-developer/answer/18977446) [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)

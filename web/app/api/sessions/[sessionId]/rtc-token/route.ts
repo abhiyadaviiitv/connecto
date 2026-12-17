@@ -10,7 +10,7 @@ type Context = { params: Promise<{ sessionId: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { sessionId } = await params;
     const access = await getRtcRoomAccess(getDatabase(), actor, sessionId);
     return Response.json(issueRtcToken(access), {

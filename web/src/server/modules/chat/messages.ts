@@ -47,7 +47,7 @@ async function prepareImage(data: string) {
   }
 }
 
-export async function sendMessage(db: Db, actor: Account, conversationId: string, value: unknown) {
+export async function sendMessage(db: Db, actor: Account, conversationId: string, value: unknown, onCreated?: (recipientId: string) => void) {
   const conversation = await getActiveConversation(db, actor, conversationId);
   const input = inputSchema.safeParse(value);
   if (!input.success) throw new HttpError(400, "INVALID_CHAT_MESSAGE", "Provide a valid text message or image");
@@ -56,13 +56,13 @@ export async function sendMessage(db: Db, actor: Account, conversationId: string
   const payloadHash = createHash("sha256").update(data.type).update(":").update(content).digest("hex");
   const imageBytes = data.type === "image" ? await prepareImage(data.image) : undefined;
   const messages = db.collection<Message>("messages");
-  return db.client.withSession((session) => session.withTransaction(async () => {
+  const result = await db.client.withSession((session) => session.withTransaction(async () => {
     const existing = await messages.findOne({ senderId: actor.id, clientMessageId: data.clientMessageId }, { session });
     if (existing) {
       if (existing.conversationId !== conversationId || existing.payloadHash !== payloadHash) {
         throw new HttpError(409, "MESSAGE_ID_CONFLICT", "This message ID was already used");
       }
-      return present(existing, actor);
+      return { message: present(existing, actor), created: false };
     }
     // Writing the same document that endConversation updates orders sends against closure.
     const sequence = await db.collection<{ id: string; messageSequence: number }>("conversations").findOneAndUpdate(
@@ -78,8 +78,10 @@ export async function sendMessage(db: Db, actor: Account, conversationId: string
       ...(data.type === "text" ? { text: data.text } : { imageBytes }),
     };
     await messages.insertOne(message, { session });
-    return present(message, actor);
+    return { message: present(message, actor), created: true };
   }));
+  if (result.created) onCreated?.(actor.id === conversation.customerId ? conversation.hostId : conversation.customerId);
+  return result.message;
 }
 
 export async function readMessages(db: Db, actor: Account, id: string, before?: number) {

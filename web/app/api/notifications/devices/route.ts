@@ -11,6 +11,7 @@ const registration = z.strictObject({
   installationId: z.string().regex(/^[cdef][\w-]{21}$/),
   brandId: z.string().min(1).max(128),
   active: z.boolean(),
+  callActions: z.boolean().default(false),
 });
 
 export async function PUT(request: Request) {
@@ -24,7 +25,7 @@ export async function PUT(request: Request) {
     if (!parsed.success) {
       throw new HttpError(400, "INVALID_DEVICE_REGISTRATION", "Invalid Android device registration");
     }
-    const { installationId, brandId, active } = parsed.data;
+    const { installationId, brandId, active, callActions } = parsed.data;
     const db = getDatabase();
     const devices = db.collection("device_tokens");
     const token = installationId;
@@ -34,7 +35,7 @@ export async function PUT(request: Request) {
         throw new HttpError(403, "NOTIFICATION_BRAND_FORBIDDEN", "This brand is unavailable for notifications");
       }
       const update = {
-        $set: { userId: account.id, brandId, platform: "android", active, updatedAt },
+        $set: { userId: account.id, brandId, platform: "android", active, callActions, updatedAt },
         $setOnInsert: { id: randomUUID(), createdAt: updatedAt },
       };
       try {

@@ -57,7 +57,7 @@ export const schema = {
   blocks: entity({ blockerId: s, blockedId: s }, {}, [u({ blockerId: 1, blockedId: 1 })]),
   reports: entity({ reporterId: s, reportedId: s, reason: s, status: e("open", "reviewing", "resolved", "dismissed") }, { sessionId: s, evidenceMediaIds: a, reviewerId: s, resolution: s }, [i({ status: 1, createdAt: 1 })]),
   support_tickets: entity({ userId: s, subject: s, description: s, status: e("open", "processing", "closed") }, { assignedAdminId: s, sessionId: s }, [i({ userId: 1, createdAt: -1 }), i({ status: 1 })]),
-  device_tokens: entity({ userId: s, brandId: s, platform: e("android", "ios", "web"), token: s, active: b }, {}, [u({ token: 1 }), i({ userId: 1, active: 1 })]),
+  device_tokens: entity({ userId: s, brandId: s, platform: e("android", "ios", "web"), token: s, active: b }, { callActions: b }, [u({ token: 1 }), i({ userId: 1, active: 1 })]),
   notifications: entity({ userId: s, brandId: s, type: s, title: s, body: s }, { readAt: d, referenceId: s }, [i({ userId: 1, createdAt: -1 })]),
   notification_preferences: entity({ userId: s, calls: b, messages: b, promotions: b }, {}, [u({ userId: 1 })]),
   staff_roles: entity({ name: s, permissionKeys: a }, {}, [u({ name: 1 })]),

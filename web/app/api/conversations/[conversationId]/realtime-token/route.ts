@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request, { params }: { params: Promise<{ conversationId: string }> }) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { conversationId } = await params;
     const conversation = await getActiveConversation(getDatabase(), actor, conversationId);
     return Response.json(issueConversationSubscription(conversation.id, actor.id), {

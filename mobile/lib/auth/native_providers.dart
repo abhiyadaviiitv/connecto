@@ -1,6 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show PlatformException, appFlavor;
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -59,10 +59,11 @@ class NativeProviders {
       );
       return FirebaseAuth.instanceFor(app: app);
     } on PlatformException {
+      final flavor = appFlavor ?? 'brandA';
       throw SignInFailure(
         isIOS
             ? 'Add GoogleService-Info.plist to the iOS Runner target.'
-            : 'Add google-services.json to android/app and rebuild Connecto.',
+            : 'Firebase is missing for this build. Add the matching config to android/app/src/$flavor/google-services.json and rebuild.',
       );
     }
   }

@@ -12,7 +12,7 @@ type Context = { params: Promise<{ sessionId: string }> };
 
 export async function GET(request: Request, { params }: Context) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { sessionId } = await params;
     return Response.json(await getCall(getDatabase(), actor, sessionId), {
       headers: { "Cache-Control": "no-store" },
@@ -26,7 +26,7 @@ const actionBody = z.object({ action: callAction }).strict();
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { sessionId } = await params;
     const body = actionBody.safeParse(await request.json().catch(() => null));
     if (!body.success) return apiError(400, "INVALID_CALL_ACTION", "Provide a valid call action");

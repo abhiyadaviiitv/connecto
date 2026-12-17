@@ -5,7 +5,7 @@ import { MongoClient } from "mongodb";
 import { billConnectedSession, billDueSessions, endUnaffordableCalls } from "../src/server/modules/billing/connected-calls";
 import { getEarningsStatement, holdEarnings, releaseHold, settleHold } from "../src/server/modules/billing/earnings";
 import { decideWithdrawal } from "../src/server/modules/withdrawals/review";
-import { reconcileCallCharges } from "../src/server/modules/billing/reconciliation";
+import { reconcileCallCharges, reconcileCallReport } from "../src/server/modules/billing/reconciliation";
 import { previewMessageRetention } from "../src/server/modules/chat/retention";
 import { getWalletBalance } from "../src/server/modules/wallet/ledger";
 import { completeSandboxOrder, createSandboxOrder } from "../src/server/modules/payments/recharge";
@@ -143,6 +143,12 @@ test("connected call billing uses the saved rate and commits each elapsed increm
     const billing = db.collection("billing_entries");
     const original = await billing.findOne({ sessionId: "rtc" });
     assert.ok(original);
+    assert.deepEqual((await reconcileCallReport(db)).ledgers, { checked: 3, walletMismatches: 0, earningsMismatches: 0 });
+    const operationId = original.operationId;
+    await db.collection("wallet_ledger_entries").updateOne({ operationId }, { $set: { walletId: "wrong-wallet" } });
+    await db.collection("earnings_ledger").updateOne({ operationId }, { $set: { hostId: "wrong-host" } });
+    assert.deepEqual((await reconcileCallReport(db)).ledgers, { checked: 3, walletMismatches: 1, earningsMismatches: 1 });
+
     await billing.updateOne({ _id: original._id }, { $inc: { platformPaise: 1 } });
     assert.equal((await reconcileCallCharges(db)).mismatches, 1);
     const messages = db.collection("messages");

@@ -34,7 +34,7 @@ async function checkParticipants(db: Db, { brandId, customerId, hostId }: Omit<C
   if (!brand || !customer || !host || !profile || block || !await hasInteractionAgeEligibility(db, customer)) {
     throw unavailable();
   }
-  return host.displayName;
+  return { displayName: host.displayName, brandIds: host.brandIds as string[] };
 }
 
 function profileName(value: unknown) {
@@ -50,16 +50,30 @@ export async function openConversation(db: Db, actor: Account, request: z.infer<
     throw new HttpError(403, "CHAT_FORBIDDEN", "Only an eligible customer can open a conversation");
   }
   const pair = { ...request, customerId: actor.id };
-  const peerDisplayName = profileName(await checkParticipants(db, pair));
+  const host = await checkParticipants(db, pair);
+  const peerDisplayName = profileName(host.displayName);
   const conversations = db.collection<Conversation>("conversations");
-  const record = { ...pair, id: randomUUID(), createdAt: new Date() };
+  const sharedBrands = await db.collection("brands").distinct<string>("id", {
+    id: { $in: actor.brandIds.filter(id => host.brandIds.includes(id)) }, enabled: true,
+  });
+  const participants = { customerId: actor.id, hostId: request.hostId };
+  const prior = await conversations.findOne(
+    { ...participants, brandId: { $in: sharedBrands } },
+    { sort: { endedAt: 1, createdAt: 1, id: 1 } },
+  );
+  if (prior) return { conversation: { ...summarize(prior), peerDisplayName }, created: false };
+
+  const brandId = sharedBrands.sort()[0];
+  if (!brandId) throw unavailable();
+  const storedPair = { ...participants, brandId };
+  const record = { ...storedPair, id: randomUUID(), createdAt: new Date() };
   try {
-    const result = await conversations.updateOne(pair, { $setOnInsert: record }, { upsert: true });
+    const result = await conversations.updateOne(storedPair, { $setOnInsert: record }, { upsert: true });
     if (result.upsertedCount === 1) return { conversation: { ...summarize(record), peerDisplayName }, created: true };
   } catch (error) {
     if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
   }
-  const existing = await conversations.findOne(pair);
+  const existing = await conversations.findOne(storedPair);
   if (!existing) throw unavailable();
   return { conversation: { ...summarize(existing), peerDisplayName }, created: false };
 }

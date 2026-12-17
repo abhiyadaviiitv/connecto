@@ -4,7 +4,7 @@ import test from "node:test";
 import { MongoClient } from "mongodb";
 import sharp from "sharp";
 import type { Account } from "../src/server/modules/auth/identity";
-import { endConversation, openConversation } from "../src/server/modules/chat/conversations";
+import { endConversation, listConversations, openConversation } from "../src/server/modules/chat/conversations";
 import { readMessageImage, readMessages, sendMessage } from "../src/server/modules/chat/messages";
 import { schema } from "../src/server/shared/schema";
 
@@ -34,8 +34,20 @@ test("chat messages and images are private, idempotent, and read-only after endi
     });
     const { conversation } = await openConversation(db, customer, { brandId: "brand", hostId: host.id });
     const id = conversation.id;
+    await db.collection("brands").insertOne({ id: "other-brand", name: "Other", slug: "other", enabled: true, theme: {}, createdAt: now });
+    customer.brandIds.push("other-brand");
+    host.brandIds.push("other-brand");
+    await db.collection("users").updateMany({ id: { $in: [customer.id, host.id] } }, { $addToSet: { brandIds: "other-brand" } });
+    assert.equal((await openConversation(db, customer, { brandId: "other-brand", hostId: host.id })).conversation.id, id);
+    assert.equal((await listConversations(db, host))[0]?.id, id);
     const draft = { type: "text", clientMessageId: randomUUID(), text: "Hello" };
-    const [first, retry] = await Promise.all([sendMessage(db, customer, id, draft), sendMessage(db, customer, id, draft)]);
+    const recipients: string[] = [];
+    const onCreated = (recipient: string) => { recipients.push(recipient); };
+    const [first, retry] = await Promise.all([
+      sendMessage(db, customer, id, draft, onCreated),
+      sendMessage(db, customer, id, draft, onCreated),
+    ]);
+    assert.deepEqual(recipients, [host.id]);
     assert.equal(retry.id, first.id);
     assert.equal((await readMessages(db, customer, id)).messages[0].clientMessageId, draft.clientMessageId);
     assert.equal((await readMessages(db, host, id)).messages[0].clientMessageId, undefined);

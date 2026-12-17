@@ -1,4 +1,6 @@
-﻿import { requireCallAccount } from "../../../../../src/server/modules/auth/identity";
+import { after } from "next/server";
+import { deliverNotification } from "../../../../../src/server/modules/notifications/delivery";
+import { requireCallAccount } from "../../../../../src/server/modules/auth/identity";
 import { imageLimit, readMessageImage, readMessages, sendMessage } from "../../../../../src/server/modules/chat/messages";
 import { getDatabase } from "../../../../../src/server/shared/db";
 import { HttpError, respondToApiError } from "../../../../../src/server/shared/http-error";
@@ -36,7 +38,7 @@ async function readBoundedJson(request: Request) {
 
 export async function GET(request: Request, { params }: Context) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { conversationId } = await params;
     const query = new URL(request.url).searchParams;
     const image = query.get("image");
@@ -57,9 +59,18 @@ export async function GET(request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    const actor = await requireCallAccount(request);
+    const actor = await requireCallAccount(request, false);
     const { conversationId } = await params;
-    const data = await sendMessage(getDatabase(), actor, conversationId, await readBoundedJson(request));
+    const db = getDatabase();
+    const data = await sendMessage(db, actor, conversationId, await readBoundedJson(request), recipientId => {
+      after(async () => {
+        try {
+          await deliverNotification(db, recipientId, [], "new_message", { conversationId });
+        } catch (error) {
+          console.error("Chat push failed", error instanceof Error ? error.name : "UnknownError");
+        }
+      });
+    });
     return Response.json(data, { headers });
   } catch (error) {
     return respondToApiError(error);

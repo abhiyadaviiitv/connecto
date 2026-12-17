@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 
 export const staffPermissions = [
   "accounts.read", "hosts.review", "reports.review", "withdrawals.review",
-  "finance.read", "pricing.write", "payments.write", "audit.read", "content.manage", "audit.export",
+  "finance.read", "pricing.write", "payments.write", "audit.read", "content.manage", "audit.export", "privacy.review",
 ] as const;
 export type StaffPermission = typeof staffPermissions[number];
 

@@ -116,7 +116,7 @@ class ChatApi {
     if (token == null) throw const SignInFailure('Sign in again to use chat.');
     final request = http.Request(
       method,
-      AuthClient.endpoint(path).replace(queryParameters: query),
+      AuthClient.endpoint(path, query: query),
     );
     request.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
