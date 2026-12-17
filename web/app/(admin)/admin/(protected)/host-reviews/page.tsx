@@ -19,7 +19,7 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeS
 
 async function saveDecision(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("hosts.review");
   const reviewId = hostReviewId.safeParse(form.get("reviewId"));
   const decision = form.get("decision");
   let outcome = "saved";
@@ -35,7 +35,7 @@ async function saveDecision(form: FormData) {
 export default async function HostReviewsPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; result?: string }>;
 }) {
-  await requireAdmin();
+  await requireAdmin("hosts.review");
   const params = await searchParams;
   const status = hostReviewStatus.safeParse(params.status).data ?? "pending";
   const requestedPage = Number(params.page);

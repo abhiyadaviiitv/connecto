@@ -6,10 +6,12 @@ import { getDatabase } from "../../../../../src/server/shared/db";
 const pageSize = 25;
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
-export default async function AuditPage({ searchParams }: { searchParams: Promise<{ page?: string; cutoff?: string }> }) {
-  await requireAdmin();
+export default async function AuditPage({ searchParams }: { searchParams: Promise<{ page?: string; cutoff?: string; action?: string }> }) {
+  await requireAdmin("audit.read");
   const params = await searchParams;
   const requested = Number(params.page);
+  const signIns = params.action === "staff_sign_in";
+  const pageUrl = (value: number) => `/admin/audit?page=${value}${signIns ? "&action=staff_sign_in" : ""}`;
   const cutoff = params.cutoff && /^\d{4}-\d{2}-\d{2}$/.test(params.cutoff)
     ? new Date(params.cutoff + "T00:00:00Z") : null;
   const retention = cutoff && Number.isFinite(cutoff.getTime()) && cutoff.toISOString().slice(0, 10) === params.cutoff
@@ -17,12 +19,16 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const page = Number.isInteger(requested) && requested >= 1 && requested <= 1000 ? requested : 1;
   const events = await getDatabase().collection<{
     id: string; actorId: string; action: string; targetType: string; targetId: string; createdAt: Date;
-  }>("audit_events").find({}, {
+  }>("audit_events").find(signIns ? { action: "staff_sign_in" } : {}, {
     projection: { _id: 0, id: 1, actorId: 1, action: 1, targetType: 1, targetId: 1, createdAt: 1 },
   }).sort({ createdAt: -1, id: -1 }).skip((page - 1) * pageSize).limit(pageSize + 1).toArray();
   return (
     <section className="host-reviews">
       <h1>Audit log</h1>
+      <nav className="host-review-tabs" aria-label="Audit event type">
+        <Link href="/admin/audit" aria-current={!signIns ? "page" : undefined}>All events</Link>
+        <Link href="/admin/audit?action=staff_sign_in" aria-current={signIns ? "page" : undefined}>Staff sign-ins</Link>
+      </nav>
       <form action="/admin/audit" className="host-review-form">
         <label>Preview messages created before (UTC)
           <input name="cutoff" type="date" required defaultValue={retention ? params.cutoff : undefined} />
@@ -43,8 +49,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         </div>
       )}
       <nav className="host-review-tabs" aria-label="Audit pages">
-        {page > 1 && <Link href={`/admin/audit?page=${page - 1}`}>Previous</Link>}
-        {events.length > pageSize && page < 1000 && <Link href={`/admin/audit?page=${page + 1}`}>Next</Link>}
+        {page > 1 && <Link href={pageUrl(page - 1)}>Previous</Link>}
+        {events.length > pageSize && page < 1000 && <Link href={pageUrl(page + 1)}>Next</Link>}
       </nav>
     </section>
   );

@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
 import { getDatabase } from "../../../../../src/server/shared/db";
 import { reconcileCallCharges } from "../../../../../src/server/modules/billing/reconciliation";
@@ -6,7 +6,7 @@ import { reconcileCallCharges } from "../../../../../src/server/modules/billing/
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
 export default async function ReconciliationPage() {
-  await requireAdmin();
+  await requireAdmin("finance.read");
   const totals = await reconcileCallCharges(getDatabase());
   return (
     <section className="host-reviews">
