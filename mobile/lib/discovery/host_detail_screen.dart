@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -31,6 +33,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
   final _http = http.Client();
   late var _details = _load();
   bool _openingChat = false;
+  bool _safetyBusy = false;
 
   Future<
     ({
@@ -44,6 +47,88 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
     })
   >
   _load() => AuthClient(_http).hostDetails(widget.token, widget.hostId);
+
+  Future<void> _safetyAction(String action, String hostName) async {
+    setState(() => _safetyBusy = true);
+    final report = action == 'report';
+    final form = GlobalKey<FormState>();
+    var reason = '';
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(report ? 'Report $hostName' : 'Block $hostName?'),
+          scrollable: true,
+          content: report
+              ? Form(
+                  key: form,
+                  child: TextFormField(
+                    decoration: const InputDecoration(
+                      labelText: 'What happened?',
+                    ),
+                    maxLength: 500,
+                    maxLines: 4,
+                    onChanged: (value) => reason = value.trim(),
+                    validator: (_) => reason.length < 5
+                        ? 'Enter at least 5 characters.'
+                        : null,
+                  ),
+                )
+              : const Text(
+                  'This prevents new calls and chats between your accounts.',
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (report && !form.currentState!.validate()) return;
+                Navigator.pop(context, true);
+              },
+              child: Text(report ? 'Submit report' : 'Block'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final response = await _http
+          .post(
+            AuthClient.endpoint('/api/safety'),
+            headers: {
+              'Authorization': 'Bearer ${widget.token}',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'action': action,
+              'targetId': widget.hostId,
+              if (report) 'reason': reason,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 204) {
+        throw const SignInFailure('Could not save the request. Try again.');
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(report ? 'Report sent for review.' : 'Host blocked.'),
+        ),
+      );
+      if (!report) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save the request. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _safetyBusy = false);
+    }
+  }
 
   Future<void> _openChat(DiscoveredHost host, String brandId) async {
     setState(() => _openingChat = true);
@@ -136,6 +221,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                   FilledButton.icon(
                     onPressed:
                         _openingChat ||
+                            _safetyBusy ||
                             !details.availableServices.contains('chat')
                         ? null
                         : () => _openChat(host, brandId),
@@ -152,7 +238,8 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                   ListTile(
                     enabled: details.availableServices.contains(rate.service),
                     onTap:
-                        brandId != null &&
+                        !_safetyBusy &&
+                            brandId != null &&
                             rate.rateVersion != null &&
                             details.availableServices.contains(rate.service) &&
                             (rate.service == 'audio' ||
@@ -181,6 +268,27 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                       '${formatPaise(rate.amountPaise)} / ${rate.unit}',
                     ),
                   ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _safetyBusy
+                          ? null
+                          : () => _safetyAction('report', host.name),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: const Text('Report host'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _safetyBusy
+                          ? null
+                          : () => _safetyAction('block', host.name),
+                      icon: const Icon(Icons.block),
+                      label: const Text('Block host'),
+                    ),
+                  ],
+                ),
               ],
             );
           },

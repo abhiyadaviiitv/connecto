@@ -6,7 +6,9 @@ import type { StaffPermission } from "../../../../src/server/modules/auth/staff-
 
 const links: { href: string; label: string; permission?: StaffPermission }[] = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/accounts", label: "Accounts", permission: "accounts.read" },
   { href: "/admin/host-reviews", label: "Host applications", permission: "hosts.review" },
+  { href: "/admin/moderation", label: "Moderation", permission: "reports.review" },
   { href: "/admin/withdrawals", label: "Withdrawals", permission: "withdrawals.review" },
   { href: "/admin/pricing", label: "Pricing", permission: "finance.read" },
   { href: "/admin/payments", label: "Payments", permission: "finance.read" },
