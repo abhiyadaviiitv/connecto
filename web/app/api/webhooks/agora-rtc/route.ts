@@ -1,4 +1,5 @@
-﻿import { createHmac, timingSafeEqual } from "node:crypto";
+import { allowsTestFinance } from "../../../../src/server/shared/test-finance";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { recordRtcPresence } from "../../../../src/server/modules/sessions/calls";
 import { getDatabase } from "../../../../src/server/shared/db";
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   try {
     const secret = process.env.AGORA_RTC_WEBHOOK_SECRET;
     const db = getDatabase();
-    if (!secret || process.env.NODE_ENV !== "development" || db.databaseName !== "connecto_dev") {
+    if (!secret || !allowsTestFinance(db.databaseName)) {
       throw new HttpError(503, "RTC_EVENTS_DISABLED", "RTC billing notifications are unavailable");
     }
     const signature = request.headers.get("Agora-Signature-V2") ?? "";

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { allowsTestFinance } from "../src/server/shared/test-finance";
 import { setTimeout as delay } from "node:timers/promises";
 import { billDueSessions, endUnaffordableCalls } from "../src/server/modules/billing/connected-calls";
 import { checkDatabase } from "../src/server/modules/health/service";
@@ -16,11 +17,11 @@ try {
   const watchCalls = process.argv.includes("--watch-calls");
   const watchBilling = process.argv.includes("--watch-billing");
   const database = getDatabase();
-  if (watchBilling && database.databaseName !== "connecto_dev") {
-    console.error("The billing worker requires the development database.");
+  if (watchBilling && !allowsTestFinance(database.databaseName)) {
+    console.error("Billing requires the development or explicitly enabled staging database.");
     process.exitCode = 1;
   } else if (watchCalls || watchBilling) {
-    console.info(watchBilling ? "Development billing worker started." : "Call expiry worker started.");
+    console.info(watchBilling ? "Test billing worker started." : "Call expiry worker started.");
     while (!stop.signal.aborted) {
       try {
         if (watchCalls) {

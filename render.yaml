@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: connecto-staging
+    runtime: node
+    plan: free
+    branch: staging/render-day24
+    rootDir: web
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npx next start --hostname 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CONNECTO_DEPLOYMENT
+        value: staging
+      - key: MONGODB_DB
+        value: connecto_staging
+      - key: MONGODB_URI
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: CONNECTO_SANDBOX_RECHARGE
+        value: "false"

@@ -1,3 +1,4 @@
+import { allowsTestFinance } from "../../shared/test-finance";
 import { createHash, randomUUID } from "node:crypto";
 import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
@@ -31,7 +32,7 @@ function unavailable() {
 }
 
 export function sandboxRechargeEnabled(db: Db) {
-  return process.env.NODE_ENV === "development" && db.databaseName === "connecto_dev" &&
+  return allowsTestFinance(db.databaseName) &&
     process.env.CONNECTO_SANDBOX_RECHARGE === "true";
 }
 
