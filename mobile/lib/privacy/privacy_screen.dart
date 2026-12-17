@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../auth/auth_client.dart';
+import 'privacy_client.dart';
+import 'privacy_copy.dart';
+
+class PrivacyScreen extends StatefulWidget {
+  const PrivacyScreen({super.key});
+
+  @override
+  State<PrivacyScreen> createState() => _PrivacyScreenState();
+}
+
+class _PrivacyScreenState extends State<PrivacyScreen> {
+  final _http = http.Client();
+  String _locale = 'en';
+  String? _status;
+  bool _loaded = false;
+  bool _busy = false;
+  bool _failed = false;
+
+  String _text(PrivacyText text) => privacyText(_locale, text);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({String? locale, bool deletion = false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final data = await PrivacyClient(_http)
+          .load(locale: locale, deletion: deletion);
+      if (!mounted) return;
+      setState(() {
+        _locale = data.locale;
+        _status = data.deletionStatus;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openPolicy() async {
+    try {
+      final policy = await AuthClient(_http).onboardingPolicy();
+      if (!mounted) return;
+      if (await launchUrl(policy.privacy, mode: LaunchMode.externalApplication))
+        return;
+    } catch (_) {
+      // A missing policy or browser is reported below.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_text(PrivacyText.policyUnavailable))),
+      );
+    }
+  }
+
+  Future<void> _requestDeletion() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_text(PrivacyText.deletion)),
+        content: Text(_text(PrivacyText.explanation)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_text(PrivacyText.cancel)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_text(PrivacyText.confirm)),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) await _load(deletion: true);
+  }
+
+  @override
+  void dispose() {
+    _http.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = switch (_status) {
+      'pending' => PrivacyText.pending,
+      'processing' => PrivacyText.processing,
+      'completed' => PrivacyText.completed,
+      'rejected' => PrivacyText.rejected,
+      _ => null,
+    };
+    return Scaffold(
+      appBar: AppBar(title: Text(_text(PrivacyText.title))),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_loaded)
+            DropdownButtonFormField<String>(
+              key: ValueKey(_locale),
+              initialValue: _locale,
+              decoration: InputDecoration(
+                labelText: _text(PrivacyText.language),
+              ),
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) _load(locale: value);
+                    },
+              items: [
+                for (final entry in privacyLanguages.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+            ),
+          ListTile(
+            title: Text(_text(PrivacyText.policy)),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: _openPolicy,
+          ),
+          if (status != null)
+            Semantics(
+              liveRegion: true,
+              child: ListTile(title: Text(_text(status))),
+            ),
+          if (_loaded && (status == null || status == PrivacyText.rejected))
+            OutlinedButton(
+              onPressed: _busy ? null : _requestDeletion,
+              child: Text(_text(PrivacyText.deletion)),
+            ),
+          if (_failed) ...[
+            Semantics(liveRegion: true, child: Text(_text(PrivacyText.error))),
+            TextButton(
+              onPressed: _busy ? null : _load,
+              child: Text(_text(PrivacyText.retry)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

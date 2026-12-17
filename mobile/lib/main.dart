@@ -13,6 +13,7 @@ import 'discovery/customer_home.dart';
 import 'earnings/host_earnings.dart';
 import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
+import 'privacy/privacy_screen.dart';
 import 'rtc/video_track_probe.dart';
 import 'settings/customer_settings.dart';
 import 'wallet/recharge_screen.dart';
@@ -168,6 +169,16 @@ Widget _signedInHome(SignedInAccount account) {
           DeviceNotificationsButton(brandIds: account.brandIds),
         if (account.role == 'host' && profileToken != null)
           _ProfileButton(token: profileToken, host: true),
+        if (account.role == 'host' && profileToken != null)
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Privacy',
+              icon: const Icon(Icons.privacy_tip_outlined),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+              ),
+            ),
+          ),
       ],
     ),
     body: ListView(
@@ -266,6 +277,12 @@ class _RoleHomeState extends State<_RoleHome> {
               label: 'Wallet',
               icon: Icons.account_balance_wallet_outlined,
               builder: (_) => const RechargeScreen(),
+            ),
+          if (!customer && token != null && !widget.isPreview)
+            (
+              label: 'Privacy',
+              icon: Icons.privacy_tip_outlined,
+              builder: (_) => const PrivacyScreen(),
             ),
         ];
     final Widget body;
