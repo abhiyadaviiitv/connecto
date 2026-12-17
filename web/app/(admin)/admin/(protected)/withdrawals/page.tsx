@@ -22,6 +22,7 @@ const messages: Record<string, string> = {
   WITHDRAWAL_CONFLICT: "This withdrawal has changed. Check its current status.",
   WITHDRAWAL_DEMO_DISABLED: "Demo actions are only available in the development database.",
   ADMIN_REQUIRED: "An active staff account is required.",
+  PAYOUT_CONFIRMATION_REQUIRED: "Confirm that the payout provider completed the transfer before recording it.",
 };
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata",
@@ -44,9 +45,12 @@ async function saveDecision(form: FormData) {
   "use server";
   const adminId = await requireAdmin();
   const target = withdrawalStatus.safeParse(form.get("status")).data ?? "pending";
-  let status: typeof target = form.get("status") === "processing" ? "approved" : "pending";
+  let status: typeof target = target === "paid" ? "processing" : target === "processing" ? "approved" : "pending";
   let result = "saved";
   try {
+    if (target === "paid" && form.get("payoutConfirmed") !== "yes") {
+      throw new HttpError(400, "PAYOUT_CONFIRMATION_REQUIRED", "Confirm the completed payout");
+    }
     const demo = form.get("demo") === "true";
     const decide = demo ? decideDemoWithdrawal : decideWithdrawal;
     const db = getDatabase();
@@ -137,7 +141,13 @@ export default async function WithdrawalsPage({ searchParams }: {
               <label>Confirmed payout reference
                 <input name="payoutReference" required maxLength={128} />
               </label>
-              <button name="status" value="paid">Record confirmed payout</button>
+              <label>
+                <input name="payoutConfirmed" type="checkbox" value="yes" required />{" "}
+                I verified that the payout provider completed this transfer.
+              </label>
+              <div className="host-review-actions">
+                <button name="status" value="paid">Record confirmed payout</button>
+              </div>
             </form>
           )}
         </article>

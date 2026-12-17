@@ -37,6 +37,7 @@ export async function deliverNotification(db: Db, userId: string, brandIds: stri
       await getMessaging(firebaseAuth().app).send({
         fid: registration.token,
         notification: { title, body },
+        ...(event === "withdrawal_status" ? { data: { event } } : {}),
         android: { notification: { visibility: "private" } },
       });
     } catch (error) {
