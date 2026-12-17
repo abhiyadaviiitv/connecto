@@ -11,7 +11,7 @@ const statusLabels = { active: "Active", pending: "Pending", suspended: "Suspend
 export default async function AccountsPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireAdmin();
+  await requireAdmin("accounts.read");
   const filters = parseAccountFilters(await searchParams);
   const { accounts, hasNextPage } = await listAdminAccounts(getDatabase(), filters);
 

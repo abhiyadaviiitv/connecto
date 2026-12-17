@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
 import { listAdminRates, updateApprovedRate } from "../../../../../src/server/modules/pricing/admin-rates";
@@ -23,7 +23,7 @@ function pageNumber(value: unknown) {
 
 async function saveRate(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("pricing.write");
   let result = "saved";
   try {
     await updateApprovedRate(getDatabase(), adminId, {
@@ -39,7 +39,7 @@ async function saveRate(form: FormData) {
 }
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ page?: string; result?: string }> }) {
-  await requireAdmin();
+  await requireAdmin("finance.read");
   const params = await searchParams;
   const page = pageNumber(params.page);
   const rates = await listAdminRates(getDatabase(), page);

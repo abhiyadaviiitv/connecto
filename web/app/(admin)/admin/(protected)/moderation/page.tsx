@@ -11,7 +11,7 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeS
 
 async function saveDecision(form: FormData) {
   "use server";
-  const adminId = await requireAdmin();
+  const adminId = await requireAdmin("reports.review");
   const source = reportStatus.safeParse(form.get("source")).data ?? "open";
   const target = reportStatus.safeParse(form.get("status")).data ?? source;
   let result = "saved";
@@ -26,7 +26,7 @@ async function saveDecision(form: FormData) {
 export default async function ModerationPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; result?: string }>;
 }) {
-  await requireAdmin();
+  await requireAdmin("reports.review");
   const params = await searchParams;
   const status = reportStatus.safeParse(params.status).data ?? "open";
   const requestedPage = Number(params.page);
