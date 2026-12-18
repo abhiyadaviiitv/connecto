@@ -70,3 +70,7 @@ The rehearsal uses a fresh database on loopback and a separate build directory. 
 For a hosted rehearsal, configure the target database and provider credentials using the host's environment settings. Run `npm run release:check`, `npm run build`, then the reviewed `npm run db:setup` once. Start the web with `npm start` and run `npm run worker:calls` as a separate persistent process. Verify `/api/health` and the worker's startup log. Keep the previous build available before switching traffic. [Next.js deployment guide](https://nextjs.org/docs/app/getting-started/deploying)
 
 The configuration check validates settings without contacting providers. Production staff session issuance, the live recharge and refund provider, and production RTC billing are still release dependencies. The production API rejects new paid calls while billing is unavailable. Use staging and development accounts for paid-flow verification. Separate release verification is also needed for chat earnings and payout settlement.
+
+## Profile photos
+
+Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the local backend environment. Keep these values on the server. The authenticated profile API accepts a JPEG, PNG, or WebP photo up to 5 MB and stores its HTTPS URL on the user's record in MongoDB.

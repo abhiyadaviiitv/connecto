@@ -18,6 +18,7 @@ type Review = {
 };
 type ReviewRow = Review & {
   displayName: string; accountStatus: string; ageVerified: boolean;
+  applicationDetails?: { name: string; mobileNumber: string; gender: string; timeSlot: string };
   profile?: { bio: string; languageIds: string[]; location?: { state: string; district: string }; approvalStatus: string };
 };
 
@@ -28,7 +29,10 @@ export async function listHostReviews(db: Db, status: Review["status"], page: nu
     { $sort: { createdAt: -1, id: 1 } },
     { $lookup: {
       from: "users", localField: "userId", foreignField: "id", as: "user",
-      pipeline: [{ $match: { role: "host", isDummy: false, ...(status === "pending" ? { accountStatus: "pending" } : {}) } },
+      pipeline: [{ $match: { isDummy: false, $or: [
+          { role: "host", ...(status === "pending" ? { accountStatus: "pending" } : {}) },
+          { role: "customer", accountStatus: "active" },
+        ] } },
         { $project: { _id: 0, displayName: 1, accountStatus: 1, ageVerified: 1 } }],
     } },
     { $unwind: "$user" },
@@ -39,7 +43,7 @@ export async function listHostReviews(db: Db, status: Review["status"], page: nu
       pipeline: [{ $project: { _id: 0, bio: 1, languageIds: 1, location: 1, approvalStatus: 1 } }],
     } },
     { $project: {
-      _id: 0, id: 1, userId: 1, status: 1, createdAt: 1, reviewedAt: 1, reviewerId: 1, reason: 1,
+      _id: 0, id: 1, userId: 1, status: 1, createdAt: 1, reviewedAt: 1, reviewerId: 1, reason: 1, applicationDetails: 1,
       displayName: "$user.displayName", accountStatus: "$user.accountStatus", ageVerified: "$user.ageVerified",
       profile: { $first: "$profiles" },
     } },
@@ -69,8 +73,9 @@ export async function decideHostReview(db: Db, adminId: string, reviewId: string
       throw new HttpError(409, "HOST_PROFILE_REQUIRED", "The applicant must complete their host profile before approval");
     }
     const updated = await db.collection("users").updateOne({
-      id: review.userId, role: "host", accountStatus: "pending", isDummy: false,
-    }, { $set: { accountStatus: decision === "approved" ? "active" : "pending", updatedAt: now } }, { session });
+      id: review.userId, isDummy: false,
+      $or: [{ role: "host", accountStatus: "pending" }, { role: "customer", accountStatus: "active" }],
+    }, { $set: { updatedAt: now, ...(decision === "approved" ? { role: "host", accountStatus: "active" } : {}) } }, { session });
     if (!updated.matchedCount) throw conflict();
     if (profile) {
       const changed = await profiles.updateOne({ _id: profile._id, approvalStatus: "pending" }, {

@@ -16,8 +16,6 @@ import 'earnings/host_earnings.dart';
 import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
 import 'privacy/privacy_screen.dart';
-import 'rtc/video_track_probe.dart';
-import 'settings/customer_settings.dart';
 import 'wallet/recharge_screen.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
@@ -25,14 +23,9 @@ void main() => runApp(ConnectoApp(brand: Brand.current));
 enum PreviewRole { customer, host }
 
 class ConnectoApp extends StatelessWidget {
-  const ConnectoApp({
-    required this.brand,
-    this.showVideoTest = rtcProbeEnabled,
-    super.key,
-  });
+  const ConnectoApp({required this.brand, super.key});
 
   final Brand brand;
-  final bool showVideoTest;
 
   @override
   Widget build(BuildContext context) {
@@ -52,29 +45,17 @@ class ConnectoApp extends StatelessWidget {
                     _BrandWelcome(brand: brand),
                     const SizedBox(height: 24),
                     Builder(
-                      builder: (context) => FilledButton(
+                      builder: (context) => FilledButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) =>
                                 const SignInScreen(onSignedIn: _signedInHome),
                           ),
                         ),
-                        child: const Text('Sign in or create an account'),
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Sign in or create an account'),
                       ),
                     ),
-                    if (showVideoTest) ...[
-                      const SizedBox(height: 8),
-                      Builder(
-                        builder: (context) => OutlinedButton(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const VideoTrackProbe(),
-                            ),
-                          ),
-                          child: const Text('Video track test'),
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     Wrap(
                       alignment: WrapAlignment.center,
@@ -229,18 +210,27 @@ Widget _signedInHome(SignedInAccount account) {
 }
 
 class _ProfileButton extends StatelessWidget {
-  const _ProfileButton({required this.token, required this.host});
+  const _ProfileButton({
+    required this.token,
+    required this.host,
+    this.onHostApproved,
+  });
 
   final String token;
   final bool host;
+  final ValueChanged<SignedInAccount>? onHostApproved;
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: 'Edit profile',
+    tooltip: 'My profile',
     icon: const Icon(Icons.person_outline),
     onPressed: () => Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ProfileScreen(token: token, host: host),
+        builder: (_) => ProfileScreen(
+          token: token,
+          host: host,
+          onHostApproved: onHostApproved,
+        ),
       ),
     ),
   );
@@ -352,18 +342,21 @@ class _RoleHomeState extends State<_RoleHome> {
           if (android && account != null)
             DeviceNotificationsButton(brandIds: account.brandIds),
           if (widget.profileToken case final token?)
-            if (customer)
-              IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => CustomerSettings(token: token),
-                  ),
-                ),
-              )
-            else
-              _ProfileButton(token: token, host: true),
+            _ProfileButton(
+              token: token,
+              host: !customer,
+              onHostApproved: (account) {
+                if (!context.mounted) return;
+                final roleRoute = ModalRoute.of(context);
+                final navigator = Navigator.of(context);
+                navigator.popUntil(
+                  (route) => route == roleRoute || route.isFirst,
+                );
+                navigator.pushReplacement<void, void>(
+                  MaterialPageRoute(builder: (_) => _signedInHome(account)),
+                );
+              },
+            ),
           if (destinations.isNotEmpty)
             PopupMenuButton<int>(
               tooltip: 'More options',

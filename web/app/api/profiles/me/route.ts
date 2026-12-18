@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ClientSession, Db } from "mongodb";
 import { z } from "zod";
 import { authenticate } from "../../../../src/server/modules/auth/identity";
@@ -30,18 +30,20 @@ async function profileAccount(request: Request) {
 }
 
 type ProfileAccount = Awaited<ReturnType<typeof profileAccount>>;
-type Profile = { languageIds: string[]; bio?: string; location?: z.infer<typeof location> };
+type Profile = { approvalStatus?: string; languageIds: string[]; bio?: string; location?: z.infer<typeof location> };
 
 async function readProfile(db: Db, account: ProfileAccount, session?: ClientSession) {
-  const user = await db.collection<{ displayName: string }>("users").findOne(account.userFilter, {
-    session, projection: { displayName: 1 },
+  const user = await db.collection<{ displayName: string; avatarUrl?: string; createdAt?: Date }>("users").findOne(account.userFilter, {
+    session, projection: { displayName: 1, avatarUrl: 1, createdAt: 1 },
   });
   if (!user) throw new HttpError(403, "PROFILE_FORBIDDEN", "This account cannot access a profile");
   const profile = await db.collection<Profile>(account.collection).findOne({ userId: account.userId }, {
-    session, projection: { languageIds: 1, bio: 1, location: 1 },
+    session, projection: { languageIds: 1, bio: 1, location: 1, approvalStatus: 1 },
   });
   return {
     userId: account.userId, displayName: user.displayName,
+    avatarUrl: user.avatarUrl ?? null, memberSince: user.createdAt ?? null,
+    ...(account.host ? { approvalStatus: profile?.approvalStatus ?? null } : {}),
     languageIds: profile?.languageIds ?? [], bio: profile?.bio ?? "", location: profile?.location ?? null,
   };
 }
@@ -101,6 +103,76 @@ export async function PATCH(request: Request) {
       return readProfile(db, account, session);
     }));
     return Response.json(profile, { headers });
+  } catch (error) {
+    return respondToApiError(error);
+  }
+}
+
+const maxAvatarBytes = 5 * 1024 * 1024;
+
+async function readAvatar(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError(400, "INVALID_AVATAR", "Choose a photo to upload");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxAvatarBytes) {
+        await reader.cancel();
+        throw new HttpError(413, "AVATAR_TOO_LARGE", "Choose a photo smaller than 5 MB");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, size);
+  const format = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? "jpeg"
+    : bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? "png"
+    : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" ? "webp"
+    : null;
+  if (!format) throw new HttpError(400, "INVALID_AVATAR", "Choose a JPEG, PNG, or WebP photo");
+  return new Blob([bytes], { type: `image/${format}` });
+}
+
+export async function POST(request: Request) {
+  try {
+    const account = await profileAccount(request);
+    const db = getDatabase();
+    await readProfile(db, account);
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const key = process.env.CLOUDINARY_API_KEY;
+    const secret = process.env.CLOUDINARY_API_SECRET;
+    if (!cloud || !/^[a-zA-Z0-9_-]+$/.test(cloud) || !key || !secret) {
+      throw new HttpError(503, "AVATAR_UNAVAILABLE", "Photo uploads are currently unavailable");
+    }
+    const image = await readAvatar(request);
+    const id = `connecto/${db.databaseName}/avatars/${randomUUID()}`;
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const signature = createHash("sha256").update(`public_id=${id}&timestamp=${timestamp}${secret}`).digest("hex");
+    const form = new FormData();
+    form.set("file", image, "avatar");
+    form.set("api_key", key);
+    form.set("public_id", id);
+    form.set("timestamp", timestamp);
+    form.set("signature", signature);
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, {
+      method: "POST", body: form, signal: AbortSignal.timeout(20_000),
+    }).catch(() => null);
+    const uploaded = response?.ok ? await response.json().catch(() => null) : null;
+    if (uploaded?.public_id !== id || !/^\d+$/.test(String(uploaded?.version))
+        || !["jpg", "png", "webp"].includes(uploaded?.format)) {
+      throw new HttpError(502, "AVATAR_UPLOAD_FAILED", "Could not upload that photo. Try another image");
+    }
+    const avatarUrl = `https://res.cloudinary.com/${cloud}/image/upload/c_fill,g_auto,w_256,h_256,q_auto/v${uploaded.version}/${id}.${uploaded.format}`;
+    const updated = await db.collection("users").updateOne(account.userFilter, {
+      $set: { avatarUrl, updatedAt: new Date() },
+    });
+    if (!updated.matchedCount) throw new HttpError(403, "PROFILE_FORBIDDEN", "This account cannot update a profile");
+    return Response.json({ avatarUrl }, { headers });
   } catch (error) {
     return respondToApiError(error);
   }

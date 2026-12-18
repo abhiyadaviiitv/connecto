@@ -73,12 +73,19 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     assert.deepEqual(result.hosts[0], {
       hostId: "eligible-20", displayName: "eligible-20", bio: "Host bio",
       location: { state: "Gujarat", district: "Surat" }, languages: ["English"],
+      age: null, categories: [], featured: true, rating: null, ratingCount: 0, status: "offline", rates: [],
     });
     const last = await (await browse("customer", "2")).json();
     assert.equal(last.nextPage, null);
     assert.deepEqual([...result.hosts, ...last.hosts].map(({ hostId }) => hostId).sort(), eligibleIds);
 
     const hostId = "eligible-20";
+    const avatarUrl = "https://res.cloudinary.com/example/image/upload/host.jpg";
+    await db.collection("users").updateOne({ id: hostId }, { $set: {
+      avatarUrl, birthDate: new Date(Date.UTC(createdAt.getUTCFullYear() - 30, 0, 1)),
+      phone: "+919876543210",
+    } });
+
     await db.collection("categories").insertOne({ id: "friendship", slug: "friendship", label: "Friendship", enabled: true, createdAt });
     await db.collection("host_profiles").updateOne({ userId: hostId }, { $set: { categoryIds: ["friendship"], ratingCount: 2, ratingSum: 9 } });
     await db.collection("service_rates").insertMany([
@@ -91,11 +98,22 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     assert.equal((await browse("customer", "1", "&maxRatePaise=750")).status, 400);
     const match = await (await browse("customer", "1", filtered)).json();
     assert.deepEqual(match.hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
+    assert.equal(match.hosts[0].age, 30);
+    assert.equal(match.hosts[0].avatarUrl, avatarUrl);
+    assert.equal(match.hosts[0].status, "available");
+    assert.equal(match.hosts[0].rating, 4.5);
+    assert.equal("birthDate" in match.hosts[0], false);
+    assert.equal("phone" in match.hosts[0], false);
+    assert.deepEqual(match.hosts[0].categories, ["Friendship"]);
+    assert.deepEqual(match.hosts[0].rates, [{ service: "audio", unit: "minute", amountPaise: 750 }]);
     assert.deepEqual(match.options.categories, [{ id: "friendship", label: "Friendship" }]);
     assert.deepEqual((await (await browse("customer", "1", "&service=audio&unit=minute&maxRatePaise=749")).json()).hosts, []);
     assert.deepEqual((await (await browse("customer", "1", "&state=.*")).json()).hosts, []);
     await db.collection("host_reservations").insertOne({ id: "busy", hostId, customerId: "someone-else", sessionId: "session", expiresAt: new Date(Date.now() + 60_000), createdAt });
     assert.deepEqual((await (await browse("customer", "1", filtered)).json()).hosts, []);
+
+    const busy = await (await browse("customer")).json();
+    assert.equal(busy.hosts[0].status, "busy");
 
     const detail = (id: string) => getHost(new Request(`http://localhost/api/hosts/${id}`, {
       headers: { Authorization: "Bearer customer" },
@@ -103,7 +121,8 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     const profile = await detail(hostId);
     assert.equal(profile.status, 200);
     assert.deepEqual(await profile.json(), {
-      ...match.hosts[0], categories: ["Friendship"], rating: 4.5, ratingCount: 2,
+      hostId, displayName: hostId, bio: "Host bio", location: { state: "Gujarat", district: "Surat" },
+      languages: ["English"], categories: ["Friendship"], rating: 4.5, ratingCount: 2,
       brandId: "shared", brandIds: ["shared"], availableServices: [],
       rates: [{ service: "audio", rateVersion: 2, amountPaise: 750, currency: "INR", unit: "minute", enabled: true }],
     });

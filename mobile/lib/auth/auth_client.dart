@@ -35,6 +35,21 @@ class DiscoveredHost {
       name = data['displayName'] as String,
       bio = data['bio'] as String,
       languages = List<String>.from(data['languages'] as List),
+      categories =
+          (data['categories'] as List?)?.whereType<String>().toList() ??
+          const [],
+      avatarUrl = data['avatarUrl'] as String?,
+      age = (data['age'] as num?)?.toInt(),
+      rating = (data['rating'] as num?)?.toDouble(),
+      ratingCount = (data['ratingCount'] as num?)?.toInt() ?? 0,
+      featured = data['featured'] == true,
+      status = data['status'] as String?,
+      rates =
+          (data['rates'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(HostRate.fromJson)
+              .toList() ??
+          const [],
       location = data['location'] is Map
           ? [
               data['location']['district'],
@@ -47,6 +62,14 @@ class DiscoveredHost {
   final String bio;
   final List<String> languages;
   final String location;
+  final List<String> categories;
+  final String? avatarUrl;
+  final int? age;
+  final double? rating;
+  final int ratingCount;
+  final bool featured;
+  final String? status;
+  final List<HostRate> rates;
 }
 
 typedef DiscoveryOptions = ({
@@ -397,6 +420,60 @@ class AuthClient {
       _ =>
         'Could not ${changes == null ? 'load' : 'save'} your profile. Try again.',
     });
+  }
+
+  Future<({String status, String? reason})> hostApplication(
+    String token, {
+    Map<String, Object?>? application,
+  }) async {
+    final uri = endpoint('/api/hosts/me/application');
+    final headers = {'Authorization': 'Bearer $token'};
+    final response =
+        await (application == null
+                ? _client.get(uri, headers: headers)
+                : _client.post(
+                    uri,
+                    headers: {...headers, 'Content-Type': 'application/json'},
+                    body: jsonEncode(application),
+                  ))
+            .timeout(const Duration(seconds: 15));
+    final data = _body(response);
+    if ((response.statusCode == 200 || response.statusCode == 201) &&
+        data['status'] is String) {
+      return (
+        status: data['status'] as String,
+        reason: data['reason'] as String?,
+      );
+    }
+    final error = data['error'];
+    throw SignInFailure(
+      error is Map && error['message'] is String
+          ? error['message'] as String
+          : 'Could not load or submit your application. Try again.',
+    );
+  }
+
+  Future<String> uploadProfilePhoto(String token, List<int> bytes) async {
+    final response = await _client
+        .post(
+          endpoint('/api/profiles/me'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/octet-stream',
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 30));
+    final data = _body(response);
+    if (response.statusCode == 200 && data['avatarUrl'] is String) {
+      return data['avatarUrl'] as String;
+    }
+    final error = data['error'];
+    throw SignInFailure(
+      error is Map && error['message'] is String
+          ? error['message'] as String
+          : 'Could not upload your photo. Try again.',
+    );
   }
 
   SignedInAccount _linkedAccount(Object? account, String token) {

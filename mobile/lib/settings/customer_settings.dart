@@ -13,9 +13,14 @@ import '../auth/auth_client.dart';
 import '../profile/profile_screen.dart';
 
 class CustomerSettings extends StatefulWidget {
-  const CustomerSettings({required this.token, super.key});
+  const CustomerSettings({
+    required this.token,
+    this.showProfile = true,
+    super.key,
+  });
 
   final String token;
+  final bool showProfile;
 
   @override
   State<CustomerSettings> createState() => _CustomerSettingsState();
@@ -122,17 +127,18 @@ class _CustomerSettingsState extends State<CustomerSettings>
               icon: Icons.manage_accounts_outlined,
               title: _text(PrivacyText.preferences),
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person_outline),
-              title: Text(_text(PrivacyText.editProfile)),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      ProfileScreen(token: widget.token, host: false),
+            if (widget.showProfile)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline),
+                title: Text(_text(PrivacyText.editProfile)),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ProfileScreen(token: widget.token, host: false),
+                  ),
                 ),
               ),
-            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.privacy_tip_outlined),

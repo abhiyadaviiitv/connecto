@@ -45,7 +45,7 @@ On the signed-in Customer screen, open **Recent** to view past calls. Pull down 
 
 ## Day 3 two-device video test
 
-Use an Agora test project and one channel. Obtain short-lived RTC tokens for UID `101` (sender) and UID `102` (receiver). Select **Video track test** from the debug build's home screen. The same build also offers **Sign in or create an account**. Enter the same App ID and channel on each device, along with its matching token. Keep the App Certificate on the server or in the Agora console.
+Use an Agora test project and one channel. Obtain short-lived RTC tokens for UID `101` (sender) and UID `102` (receiver). Launch the standalone debug target below to open the probe directly. Enter the same App ID and channel on each device, along with its matching token. Keep the App Certificate on the server or in the Agora console.
 
 Check the Flutter toolchain and list the attached phones.
 
@@ -58,7 +58,7 @@ flutter analyze
 The video test is available in debug builds. Use each device ID from `flutter devices`. `--no-resident` leaves the app running independently of the Flutter terminal. An Android emulator can serve as the receiver.
 
 ```sh
-flutter run --no-resident -d <device-id>
+flutter run --debug --no-resident -t lib/rtc/video_track_probe_main.dart -d <device-id>
 ```
 
 1. Open **Video track test** on both phones. Paste the token for UID `102` and tap **Receive** on the first phone. Paste the token for UID `101` and tap **Send** on the second.

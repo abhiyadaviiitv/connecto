@@ -3,14 +3,17 @@ import 'package:flutter/material.dart';
 ThemeData connectoTheme(Color seed) {
   final colors = ColorScheme.fromSeed(seedColor: seed);
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
-  final radius = BorderRadius.circular(16);
+  final radius = BorderRadius.circular(18);
   final shape = RoundedRectangleBorder(borderRadius: radius);
   final control = ButtonStyle(
     minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
     shape: WidgetStatePropertyAll(shape),
   );
   return base.copyWith(
-    scaffoldBackgroundColor: colors.surfaceContainerLow,
+    scaffoldBackgroundColor: Color.alphaBlend(
+      seed.withValues(alpha: 0.055),
+      colors.surface,
+    ),
     textTheme: base.textTheme.copyWith(
       headlineLarge: base.textTheme.headlineLarge?.copyWith(
         fontWeight: FontWeight.w800,
@@ -28,7 +31,8 @@ ThemeData connectoTheme(Color seed) {
       ),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: colors.surfaceContainerLow,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
       foregroundColor: colors.onSurface,
       scrolledUnderElevation: 0,
       titleTextStyle: base.textTheme.titleLarge?.copyWith(
@@ -38,11 +42,11 @@ ThemeData connectoTheme(Color seed) {
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: colors.surface,
+      color: colors.surfaceBright,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.outlineVariant),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.65)),
       ),
       clipBehavior: Clip.antiAlias,
     ),
@@ -88,27 +92,64 @@ class ScreenIntro extends StatelessWidget {
     final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Icon(icon, color: colors.onPrimaryContainer),
-            ),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
+            colors: [
+              colors.primaryContainer,
+              Color.alphaBlend(
+                colors.tertiary.withValues(alpha: .10),
+                colors.surfaceBright,
+              ),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          const SizedBox(height: 12),
-          Text(title, style: theme.textTheme.headlineSmall),
-          if (description case final description?) ...[
-            const SizedBox(height: 4),
-            Text(description, style: TextStyle(color: colors.onSurfaceVariant)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceBright,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Icon(icon, color: colors.primary),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.headlineSmall),
+                  if (description case final description?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
-        ],
+        ),
       ),
     );
   }
 }
+
+LinearGradient profileBackdrop(ColorScheme colors) => LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [
+    Color.alphaBlend(const Color(0x24EF8AA9), colors.surfaceBright),
+    colors.surfaceBright,
+    Color.alphaBlend(const Color(0x305778F6), colors.surfaceBright),
+  ],
+);

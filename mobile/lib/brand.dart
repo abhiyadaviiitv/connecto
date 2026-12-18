@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 enum Brand {
-  connecto('Connecto', Color(0xFF7454E8), Icons.forum_outlined),
+  connecto('Connecto', Color(0xFF3757CF), Icons.forum_outlined),
   demoB('Connecto B', Color(0xFFBA3563), Icons.chat_bubble_outline),
   demoC('Connecto C', Color(0xFF13766F), Icons.play_circle_outline);
 

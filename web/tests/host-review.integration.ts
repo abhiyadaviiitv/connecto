@@ -1,3 +1,4 @@
+import { readHostApplication, submitHostApplication } from "../src/server/modules/verification/host-application";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
@@ -63,5 +64,51 @@ test("staff host decisions update the profile, account, review, and audit atomic
     assert.equal((await listHostReviews(db, "pending", 1)).reviews[0].id, "review-rollback");
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
+  }
+});
+
+test("existing customers can apply once and keep their role until approval", async () => {
+  const client = new MongoClient("mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true", { serverSelectionTimeoutMS: 8_000 });
+  const db = client.db(`connecto_test_${randomUUID().replaceAll("-", "")}`);
+  const createdAt = new Date();
+  try {
+    for (const name of ["users", "host_profiles", "verification_reviews", "audit_events", "languages"] as const) {
+      const { validator, indexes } = schema[name];
+      await db.createCollection(name, { validator });
+      await db.collection(name).createIndexes(indexes);
+    }
+    await db.collection("users").insertMany(["staff", "approved", "rejected", "minor"].map((id) => ({
+      id, displayName: id, role: id === "staff" ? "admin" : "customer",
+      accountStatus: "active", isDummy: false, ageVerified: false, brandIds: [], createdAt,
+      birthDate: id === "minor" ? createdAt : new Date("1990-01-01"),
+    })));
+    await db.collection("languages").insertOne({ id: "english", code: "en", label: "English", enabled: true, createdAt });
+    const application = { name: "Test Applicant", mobileNumber: "+919876543210", gender: "prefer_not_to_say", timeSlot: "evening", bio: "I host conversations about books.", languageIds: ["english"] };
+    await assert.rejects(submitHostApplication(db, "approved", { ...application, mobileNumber: "123" }), { code: "INVALID_HOST_APPLICATION" });
+    assert.equal((await readHostApplication(db, "approved")).status, "not_applied");
+    await assert.rejects(submitHostApplication(db, "minor", application), { code: "HOST_APPLICATION_INELIGIBLE" });
+    const results = await Promise.allSettled([
+      submitHostApplication(db, "approved", application),
+      submitHostApplication(db, "approved", application),
+    ]);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(results.find((result) => result.status === "rejected")?.reason.code, "HOST_APPLICATION_EXISTS");
+    await submitHostApplication(db, "rejected", application);
+    assert.equal((await db.collection("users").findOne({ id: "approved" }))?.role, "customer");
+    const { reviews } = await listHostReviews(db, "pending", 1);
+    const approved = reviews.find((row) => row.userId === "approved")!;
+    const rejected = reviews.find((row) => row.userId === "rejected")!;
+    assert.ok(approved && rejected);
+    assert.equal(approved.applicationDetails?.mobileNumber, application.mobileNumber);
+    assert.equal(approved.applicationDetails?.timeSlot, application.timeSlot);
+    await decideHostReview(db, "staff", approved.id, { decision: "approved" });
+    await decideHostReview(db, "staff", rejected.id, { decision: "rejected", reason: "Incomplete experience details" });
+    assert.equal((await db.collection("users").findOne({ id: "approved" }))?.role, "host");
+    assert.equal((await db.collection("users").findOne({ id: "rejected" }))?.role, "customer");
+    assert.deepEqual(await readHostApplication(db, "rejected"), { status: "rejected", reason: "Incomplete experience details" });
+    await assert.rejects(submitHostApplication(db, "rejected", application), { code: "HOST_APPLICATION_EXISTS" });
+  } finally {
+    await db.dropDatabase();
+    await client.close();
   }
 });

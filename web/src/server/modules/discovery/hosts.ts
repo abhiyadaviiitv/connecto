@@ -21,6 +21,11 @@ type HostCard = {
   location?: { state: string; district: string };
   languages: string[];
 };
+type HostListing = HostCard & {
+  avatarUrl?: string; age: number | null; categories: string[]; featured: boolean;
+  rating: number | null; ratingCount: number; status: "offline" | "busy" | "available" | "online";
+  rates: { service: string; unit: string; amountPaise: number }[];
+};
 type HostDetails = HostCard & { categories: string[]; rating: number | null; ratingCount: number; brandIds: string[] };
 
 const pageSize = 20;
@@ -63,7 +68,7 @@ function visibleHosts(db: Db, account: Account, brandIds: string[]): Document[] 
       from: "users", localField: "userId", foreignField: "id", as: "host",
       pipeline: [
         { $match: { role: "host", accountStatus: "active", ageVerified: true, ...listingScope, brandIds: { $in: brandIds } } },
-        { $project: { _id: 0, displayName: 1, brandIds: 1 } },
+        { $project: { _id: 0, displayName: 1, brandIds: 1, avatarUrl: 1, birthDate: 1 } },
       ],
     } },
     { $unwind: "$host" },
@@ -77,21 +82,51 @@ function visibleHosts(db: Db, account: Account, brandIds: string[]): Document[] 
   ];
 }
 
-function availability(now: Date, service?: HostFilters["service"]): Document[] {
-  const serviceEnabled = service
-    ? { [`${service}Enabled`]: true }
-    : { $or: [{ chatEnabled: true }, { audioEnabled: true }, { videoEnabled: true }] };
-  return [
-    { $lookup: { from: "host_availability", localField: "userId", foreignField: "hostId", as: "presence", pipeline: [
-      { $match: { online: true, lastSeenAt: { $gte: new Date(now.getTime() - hostPresenceWindowMs) }, ...serviceEnabled } },
-      { $project: { _id: 1 } },
-    ] } },
-    { $match: { "presence.0": { $exists: true } } },
-    { $lookup: { from: "host_reservations", localField: "userId", foreignField: "hostId", as: "reservations", pipeline: [
-      { $match: { expiresAt: { $gt: now } } }, { $project: { _id: 1 } },
-    ] } },
-    { $match: { "reservations.0": { $exists: false } } },
-  ];
+function presenceLookup(now: Date, service?: HostFilters["service"]): Document {
+  return { $lookup: {
+    from: "host_availability", localField: "userId", foreignField: "hostId", as: "presence",
+    pipeline: [
+      { $match: { online: true, lastSeenAt: { $gte: new Date(now.getTime() - hostPresenceWindowMs) },
+        ...(service ? { [`${service}Enabled`]: true } : {}) } },
+      { $project: { _id: 0, chatEnabled: 1, audioEnabled: 1, videoEnabled: 1 } },
+    ],
+  } };
+}
+
+function reservationLookup(now: Date): Document {
+  return { $lookup: {
+    from: "host_reservations", localField: "userId", foreignField: "hostId", as: "reservations",
+    pipeline: [{ $match: { expiresAt: { $gt: now } } }, { $project: { _id: 1 } }],
+  } };
+}
+
+function listingFields(now: Date): Document {
+  const present = { $gt: [{ $size: "$presence" }, 0] };
+  const services = { $or: ["chat", "audio", "video"].map(
+    (service) => ({ $eq: [{ $first: `$presence.${service}Enabled` }, true] }),
+  ) };
+  const years = { $subtract: [
+    { $subtract: [{ $year: now }, { $year: "$host.birthDate" }] },
+    { $cond: [
+      { $gt: [
+        { $dateToString: { date: "$host.birthDate", format: "%m%d" } },
+        { $dateToString: { date: now, format: "%m%d" } },
+      ] }, 1, 0,
+    ] },
+  ] };
+  return {
+    ...cardFields, avatarUrl: { $ifNull: ["$host.avatarUrl", "$avatarUrl"] },
+    age: { $cond: [
+      { $eq: [{ $type: "$host.birthDate" }, "date"] },
+      { $let: { vars: { years }, in: { $cond: [{ $gte: ["$$years", 18] }, "$$years", null] } } },
+      null,
+    ] },
+    categories: "$categoryCatalog.label", featured: 1, rating, ratingCount: 1, rates: 1,
+    status: { $cond: [present,
+      { $cond: [{ $gt: [{ $size: "$reservations" }, 0] }, "busy", { $cond: [services, "available", "online"] }] },
+      "offline",
+    ] },
+  };
 }
 
 const exactText = (value: string) => ({ $regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" });
@@ -114,7 +149,8 @@ export async function discoverHosts(db: Db, account: Account, filters: HostFilte
   if (!brandIds.length || (languageId && !languages.some(({ id }) => id === languageId)) ||
     (categoryId && !categories.some(({ id }) => id === categoryId))) return { hosts: [], nextPage: null, options };
 
-  const rows = await db.collection("host_profiles").aggregate<HostCard>([
+  const now = new Date();
+  const rows = await db.collection("host_profiles").aggregate<HostListing>([
     { $match: { approvalStatus: "approved", ...(state ? { "location.state": exactText(state) } : {}),
       ...(district ? { "location.district": exactText(district) } : {}), ...(languageId ? { languageIds: languageId } : {}),
       ...(categoryId ? { categoryIds: categoryId } : {}),
@@ -122,7 +158,11 @@ export async function discoverHosts(db: Db, account: Account, filters: HostFilte
     } },
     { $sort: { featured: -1, id: 1 } },
     ...visibleHosts(db, account, brandIds),
-    ...(availableOnly ? availability(new Date(), service) : []),
+    ...(availableOnly ? [
+      presenceLookup(now, service),
+      { $match: { presence: { $elemMatch: { $or: [{ chatEnabled: true }, { audioEnabled: true }, { videoEnabled: true }] } } } },
+      reservationLookup(now), { $match: { "reservations.0": { $exists: false } } },
+    ] : []),
     ...(service ? [
       { $lookup: { from: "service_rates", localField: "userId", foreignField: "hostId", as: "matchingRates", pipeline: [
         { $match: { service, enabled: true, ...(unit ? { unit } : {}),
@@ -132,7 +172,14 @@ export async function discoverHosts(db: Db, account: Account, filters: HostFilte
       { $match: { "matchingRates.0": { $exists: true } } },
     ] : []),
     { $skip: (page - 1) * pageSize }, { $limit: pageSize + 1 },
-    catalog("languages", "languageIds", "languageCatalog"), { $project: cardFields },
+    catalog("languages", "languageIds", "languageCatalog"),
+    catalog("categories", "categoryIds", "categoryCatalog"),
+    ...(!availableOnly ? [presenceLookup(now), reservationLookup(now)] : []),
+    { $lookup: { from: "service_rates", localField: "userId", foreignField: "hostId", as: "rates", pipeline: [
+      { $match: { enabled: true } }, { $sort: { service: 1 } },
+      { $project: { _id: 0, service: 1, unit: 1, amountPaise: 1 } },
+    ] } },
+    { $project: listingFields(now) },
   ]).toArray();
   return { hosts: rows.slice(0, pageSize), nextPage: rows.length > pageSize && page < 1000 ? page + 1 : null, options };
 }

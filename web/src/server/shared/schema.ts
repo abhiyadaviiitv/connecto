@@ -25,7 +25,10 @@ export const schema = {
   consents: entity({ userId: s, policy: s, version: s, acceptedAt: d }, {}, [u({ userId: 1, policy: 1, version: 1 })]),
   customer_profiles: entity({ userId: s, languageIds: a }, { bio: s, location: profileLocation }, [u({ userId: 1 })]),
   host_profiles: entity({ userId: s, bio: s, languageIds: a, categoryIds: a, approvalStatus: approval, ratingCount: n, ratingSum: n, featured: b }, { avatarUrl: s, galleryMediaIds: a, location: profileLocation }, [u({ userId: 1 }), i({ approvalStatus: 1, featured: -1 }), i({ languageIds: 1 }), i({ categoryIds: 1 })]),
-  verification_reviews: entity({ userId: s, status: approval, kind: e("age", "identity", "host"), evidenceMediaIds: a }, { reviewerId: s, reviewedAt: d, reason: s }, [i({ status: 1, createdAt: 1 }), i({ userId: 1 })]),
+  verification_reviews: entity({ userId: s, status: approval, kind: e("age", "identity", "host"), evidenceMediaIds: a }, { reviewerId: s, reviewedAt: d, reason: s, applicationDetails: collection({
+    name: s, mobileNumber: s, gender: e("woman", "man", "non_binary", "self_describe", "prefer_not_to_say"),
+    timeSlot: e("morning", "afternoon", "evening", "late_night"),
+  }, {}, []).validator.$jsonSchema }, [i({ status: 1, createdAt: 1 }), i({ userId: 1 })]),
   languages: entity({ code: s, label: s, enabled: b }, {}, [u({ code: 1 })]),
   categories: entity({ slug: s, label: s, enabled: b }, {}, [u({ slug: 1 })]),
   host_availability: entity({ hostId: s, online: b, chatEnabled: b, audioEnabled: b, videoEnabled: b, lastSeenAt: d }, {}, [u({ hostId: 1 }), i({ online: 1, lastSeenAt: -1 })]),

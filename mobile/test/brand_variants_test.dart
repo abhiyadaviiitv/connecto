@@ -10,7 +10,7 @@ void main() {
     ) async {
       await tester.binding.setSurfaceSize(const Size(360, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(ConnectoApp(brand: brand, showVideoTest: false));
+      await tester.pumpWidget(ConnectoApp(brand: brand));
       expect(find.text(brand.title), findsOneWidget);
       expect(find.byIcon(brand.mark), findsOneWidget);
       await tester.tap(find.text('Sign in or create an account'));

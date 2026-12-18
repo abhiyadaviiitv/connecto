@@ -185,82 +185,111 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final action = _creatingAccount ? 'Create account' : 'Sign in';
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(action)),
       body: SafeArea(
-        child: Form(
-          key: _form,
-          child: AutofillGroup(
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                ScreenIntro(
-                  icon: Icons.lock_outline,
-                  title: _creatingAccount
-                      ? 'Your email account'
-                      : 'Welcome back',
-                ),
-                TextFormField(
-                  controller: _email,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(labelText: 'Email'),
-                  validator: (value) => (value ?? '').trim().contains('@')
-                      ? null
-                      : 'Enter your email.',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _password,
-                  enabled: !_busy,
-                  obscureText: true,
-                  autofillHints: [
-                    _creatingAccount
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Form(
+              key: _form,
+              child: AutofillGroup(
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    ScreenIntro(
+                      icon: Icons.lock_outline,
+                      title: _creatingAccount
+                          ? 'Your email account'
+                          : 'Welcome back',
+                    ),
+                    TextFormField(
+                      controller: _email,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                      validator: (value) => (value ?? '').trim().contains('@')
+                          ? null
+                          : 'Enter your email.',
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: true,
+                      autofillHints: [
+                        _creatingAccount
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                      onFieldSubmitted: (_) => _submit(),
+                      validator: (value) =>
+                          (value ?? '').isEmpty ||
+                              (_creatingAccount && value!.length < 6)
+                          ? 'Enter a password of at least six characters.'
+                          : null,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(_busy ? 'Please wait…' : action),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _creatingAccount = !_creatingAccount;
+                              _message = null;
+                            }),
+                      child: Text(
+                        _creatingAccount
+                            ? 'Back to sign in'
+                            : 'Create an account',
+                      ),
+                    ),
+                    if (!_creatingAccount && NativeProviders.available) ...[
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _externalSignIn(phone: true),
+                        icon: const Icon(Icons.phone_android),
+                        label: const Text('Sign in with phone'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _externalSignIn(phone: false),
+                        icon: const Icon(Icons.account_circle_outlined),
+                        label: const Text('Sign in with Google'),
+                      ),
+                    ],
+                    if (_message != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Card(
+                            color: colors.secondaryContainer,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(_message!),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
-                  decoration: const InputDecoration(labelText: 'Password'),
-                  onFieldSubmitted: (_) => _submit(),
-                  validator: (value) =>
-                      (value ?? '').isEmpty ||
-                          (_creatingAccount && value!.length < 6)
-                      ? 'Enter a password of at least six characters.'
-                      : null,
                 ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: Text(_busy ? 'Please wait…' : action),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _creatingAccount = !_creatingAccount;
-                          _message = null;
-                        }),
-                  child: Text(
-                    _creatingAccount ? 'Back to sign in' : 'Create an account',
-                  ),
-                ),
-                if (!_creatingAccount && NativeProviders.available) ...[
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _externalSignIn(phone: true),
-                    child: const Text('Sign in with phone'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _externalSignIn(phone: false),
-                    child: const Text('Sign in with Google'),
-                  ),
-                ],
-                if (_message != null)
-                  Semantics(liveRegion: true, child: Text(_message!)),
-              ],
+              ),
             ),
           ),
         ),

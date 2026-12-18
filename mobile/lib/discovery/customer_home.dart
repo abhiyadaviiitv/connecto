@@ -5,6 +5,7 @@ import '../design/connecto_theme.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
+import 'host_card.dart';
 import 'host_detail_screen.dart';
 import 'host_filters.dart';
 
@@ -100,7 +101,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         children: [
           const ScreenIntro(
             icon: Icons.forum_outlined,
-            title: 'Find a conversation',
+            title: 'Discover hosts',
             description:
                 'Explore hosts by language, interests, or availability.',
           ),
@@ -141,49 +142,23 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
             ),
           for (final host in _hosts.values)
-            Card(
-              child: InkWell(
-                onTap: () async {
-                  final blocked = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute<bool>(
-                      builder: (_) => HostDetailScreen(
-                        token: widget.token,
-                        hostId: host.id,
-                        account: widget.account,
-                      ),
+            DiscoveryHostCard(
+              host: host,
+              onOpen: () async {
+                final blocked = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => HostDetailScreen(
+                      token: widget.token,
+                      hostId: host.id,
+                      account: widget.account,
                     ),
-                  );
-                  if (mounted && blocked == true) {
-                    setState(() => _hosts.remove(host.id));
-                    await _load(1);
-                  }
-                },
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.person_outline),
                   ),
-                  title: Text(host.name),
-                  trailing: const Icon(Icons.chevron_right),
-                  subtitle: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (host.location.isNotEmpty) Text(host.location),
-                      if (host.languages.isNotEmpty)
-                        Text(host.languages.join(', ')),
-                      if (host.bio.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            host.bio,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+                );
+                if (mounted && blocked == true) {
+                  setState(() => _hosts.remove(host.id));
+                  await _load(1);
+                }
+              },
             ),
           if (_error case final error?)
             Semantics(

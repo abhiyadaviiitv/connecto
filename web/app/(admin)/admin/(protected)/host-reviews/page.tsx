@@ -32,6 +32,13 @@ async function saveDecision(form: FormData) {
   redirect(`${path}?result=${encodeURIComponent(outcome)}`);
 }
 
+const slotLabels: Record<string, string> = {
+  morning: "Morning (06:00?12:00 IST)",
+  afternoon: "Afternoon (12:00?17:00 IST)",
+  evening: "Evening (17:00?22:00 IST)",
+  late_night: "Late night (22:00?06:00 IST)",
+};
+
 export default async function HostReviewsPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; result?: string }>;
 }) {
@@ -61,6 +68,12 @@ export default async function HostReviewsPage({ searchParams }: {
         <article key={review.id} className="host-review-card">
           <h2>{review.displayName}</h2>
           <dl>
+            {review.applicationDetails && <>
+              <dt>Applicant name</dt><dd>{review.applicationDetails.name}</dd>
+              <dt>Contact mobile</dt><dd>{review.applicationDetails.mobileNumber}</dd>
+              <dt>Gender</dt><dd>{review.applicationDetails.gender.replaceAll("_", " ")}</dd>
+              <dt>Preferred time slot</dt><dd>{slotLabels[review.applicationDetails.timeSlot]}</dd>
+            </>}
             <dt>Submitted</dt><dd>{dateFormat.format(review.createdAt)} IST</dd>
             <dt>Application status</dt><dd><span className="admin-status" data-status={status}>{labels[status]}</span></dd>
             <dt>Age verification</dt><dd>{review.ageVerified ? "Verified" : "Pending"}</dd>
