@@ -13,15 +13,15 @@ export const rechargeRequest = z.strictObject({
   bonusPaise: amount,
 });
 
-type Quote = z.infer<typeof rechargeRequest>;
+export type Quote = z.infer<typeof rechargeRequest>;
 type Package = {
   id: string; brandId: string; label: string; currency: "INR";
   pricePaise: number; creditPaise: number; bonusPaise: number; enabled: boolean;
 };
-type Order = {
+export type Order = {
   id: string; userId: string; brandId: string; packageId: string;
   amountPaise: number; creditPaise: number; bonusPaise: number; currency: "INR";
-  provider: "sandbox"; providerOrderId: string;
+  provider: "sandbox" | "razorpay"; providerOrderId: string;
   status: "pending" | "paid" | "failed" | "refunded"; createdAt: Date;
   paidAt?: Date; providerPaymentId?: string;
 };
@@ -45,9 +45,23 @@ export async function listRechargePackages(db: Db, actor: Account) {
   ).sort({ pricePaise: 1, id: 1 }).toArray();
 }
 
-function sameQuote(order: Pick<Order, "amountPaise" | "creditPaise" | "bonusPaise">, quote: Quote) {
+export function sameQuote(order: Pick<Order, "amountPaise" | "creditPaise" | "bonusPaise">, quote: Quote) {
   return order.amountPaise === quote.pricePaise && order.creditPaise === quote.creditPaise &&
     order.bonusPaise === quote.bonusPaise;
+}
+
+export async function rechargeSnapshot(db: Db, actor: Account, quote: Quote) {
+  const selected = await db.collection<Package>("recharge_packages").findOne({
+    id: quote.packageId, brandId: { $in: actor.brandIds }, enabled: true, currency: "INR",
+  });
+  if (!selected || !await db.collection("brands").findOne({ id: selected.brandId, enabled: true })) throw unavailable();
+
+  const snapshot = { amountPaise: selected.pricePaise, creditPaise: selected.creditPaise, bonusPaise: selected.bonusPaise };
+  if (!sameQuote(snapshot, quote)) {
+    throw new HttpError(409, "RECHARGE_PRICE_CHANGED", "The recharge package changed. Refresh and review the amount");
+  }
+
+  return { ...snapshot, brandId: selected.brandId, packageId: selected.id, currency: selected.currency };
 }
 
 function summarize({ id, packageId, currency, amountPaise, creditPaise, bonusPaise, status, createdAt, paidAt }: Order) {
@@ -71,19 +85,10 @@ export async function createSandboxOrder(db: Db, actor: Account, quote: Quote, k
   const existing = await orders.findOne(selector);
   if (existing) return replay(existing);
 
-  const selected = await db.collection<Package>("recharge_packages").findOne({
-    id: quote.packageId, brandId: { $in: actor.brandIds }, enabled: true, currency: "INR",
-  });
-  if (!selected || !await db.collection("brands").findOne({ id: selected.brandId, enabled: true })) throw unavailable();
-
-  const snapshot = { amountPaise: selected.pricePaise, creditPaise: selected.creditPaise, bonusPaise: selected.bonusPaise };
-  if (!sameQuote(snapshot, quote)) {
-    throw new HttpError(409, "RECHARGE_PRICE_CHANGED", "The recharge package changed. Refresh and review the amount");
-  }
+  const snapshot = await rechargeSnapshot(db, actor, quote);
 
   const order: Order = {
-    ...selector, ...snapshot, id: randomUUID(), brandId: selected.brandId, packageId: selected.id,
-    currency: selected.currency, status: "pending", createdAt: new Date(),
+    ...selector, ...snapshot, id: randomUUID(), status: "pending", createdAt: new Date(),
   };
   try {
     await orders.insertOne({ ...order });

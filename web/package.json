@@ -18,7 +18,7 @@
     "test:calls": "tsx --test tests/calls.integration.ts tests/release-paid-call.integration.ts",
     "test:chat": "tsx --test tests/chat-token.test.ts",
     "test:chat:integration": "tsx --test tests/chat-messages.integration.ts",
-    "test:recharge": "tsx --test tests/recharge.integration.ts",
+    "test:recharge": "tsx --test tests/recharge.integration.ts tests/razorpay-recharge.integration.ts",
     "test:billing": "tsx --test tests/connected-call-billing.integration.ts tests/call-billing-recovery.integration.ts",
     "test:wallet": "tsx --test tests/wallet.integration.ts",
     "test:auth": "tsx --test tests/auth-emulator.integration.ts",

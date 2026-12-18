@@ -23,6 +23,7 @@ dependencies:
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
   firebase_messaging: ^17.2.0
+  razorpay_flutter: 1.4.7
 
 
 flutter:

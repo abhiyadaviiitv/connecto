@@ -74,3 +74,11 @@ The configuration check validates settings without contacting providers. Product
 ## Profile photos
 
 Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the local backend environment. Keep these values on the server. The authenticated profile API accepts a JPEG, PNG, or WebP photo up to 5 MB and stores its HTTPS URL on the user's record in MongoDB.
+
+## Razorpay wallet recharge
+
+Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from **Test Mode** in the backend checkout's ignored `web/.env`. Keep `RAZORPAY_ENABLE_LIVE=false` for testing. If both test checkout and the legacy sandbox simulator are configured, Razorpay takes priority. Configure automatic capture and use the native Android or iOS build to open **Wallet**, choose an enabled recharge package for that brand, then pay with a Razorpay test payment method. [Razorpay Flutter integration](https://razorpay.com/docs/payments/payment-gateway/flutter-integration/standard/integration-steps/)
+
+Choose **Custom amount** to recharge INR 1.00 or more, subject to Razorpay limits. Custom recharges credit the amount paid. Package bonuses apply when you choose a package. The backend creates packaged orders using the stored price. Checkout returns a payment signature, which the backend verifies before fetching Razorpay's payment details. Wallet credit posts only after Razorpay confirms capture of the full order amount. **Check payment** looks up payments for an existing order if the app closes before it can verify the callback. These steps work with local ADB forwarding and require no public callback URL. [Fetch payments for an order](https://razorpay.com/docs/api/orders/fetch-payments/)
+
+When a public HTTPS backend is available, register `https://YOUR_API_HOST/api/webhooks/razorpay` for `payment.captured`. Set `RAZORPAY_WEBHOOK_SECRET` to the same webhook signing secret entered in the dashboard. The webhook, app callback, and manual check use the same wallet settlement. Verify Test Mode delivery before enabling real payments. Razorpay refunds still need a separate wallet reversal workflow. [Razorpay webhook documentation](https://razorpay.com/docs/webhooks/)
