@@ -1,3 +1,4 @@
+import { AdminIcon, AdminMetric } from "../admin-ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffAccess } from "../../../../src/server/modules/auth/admin";
@@ -34,24 +35,25 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   return (
     <section className="admin-overview">
       <header className="admin-page-header">
-        <h1>Overview</h1>
+        <h1>Dashboard overview</h1>
         <p>Review pending host applications and withdrawal requests.</p>
       </header>
       {denied === "1" && <p role="alert">Your staff role does not have permission to open that page.</p>}
-      {metrics.length > 0 && <div className="admin-overview-grid">
+      {metrics.length > 0 && <dl className="admin-overview-grid admin-metrics">
         {metrics.map(({ label, value }) => (
-          <article className="admin-queue" key={label}><h2>{label}</h2><p><strong>{value.toLocaleString("en-IN")}</strong></p></article>
+          <AdminMetric key={label} label={label} value={value.toLocaleString("en-IN")}
+            icon={label === "Open reports" ? "shield" : "users"} />
         ))}
-      </div>}
-      <div className="admin-overview-grid">
+      </dl>}
+      {queues.length > 0 && <div className="admin-overview-grid">
         {queues.map(({ title, href, count, more }) => (
           <article className="admin-queue" key={href}>
-            <h2>{title}</h2>
+            <h2><AdminIcon name={href === "/admin/withdrawals" ? "wallet" : "clipboard"} />{title}</h2>
             <p><strong>{count}{more ? "+" : ""}</strong> pending</p>
             <Link href={href}>Open {title.toLowerCase()}</Link>
           </article>
         ))}
-      </div>
+      </div>}
       <section className="admin-queue admin-activity">
         <h2>Recent pending requests</h2>
         {pending.length === 0 ? <p>There are no requests waiting for review.</p> : (

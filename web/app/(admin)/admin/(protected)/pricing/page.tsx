@@ -45,8 +45,10 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const rates = await listAdminRates(getDatabase(), page);
   return (
     <section className="host-reviews">
-      <h1>Pricing</h1>
-      <p>Update approved host rates in paise. ₹1 equals 100 paise.</p>
+      <header className="admin-page-header">
+        <h1>Pricing</h1>
+        <p>Update approved host rates in paise. ₹1 equals 100 paise.</p>
+      </header>
       {params.result && <p role={params.result === "saved" ? "status" : "alert"}>
         {messages.get(params.result) ?? "Could not save the rate. Try again."}
       </p>}

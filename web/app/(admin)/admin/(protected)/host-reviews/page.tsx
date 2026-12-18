@@ -56,7 +56,9 @@ export default async function HostReviewsPage({ searchParams }: {
 
   return (
     <section className="host-reviews">
-      <h1>Host applications</h1>
+      <header className="admin-page-header">
+        <h1>Host applications</h1>
+      </header>
       <nav className="host-review-tabs" aria-label="Application status">
         {reviewStatuses.map((filter) => <Link key={filter} href={`${path}?status=${filter}`} aria-current={filter === status ? "page" : undefined}>{labels[filter]}</Link>)}
       </nav>

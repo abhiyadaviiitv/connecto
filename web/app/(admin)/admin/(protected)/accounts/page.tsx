@@ -1,3 +1,4 @@
+import { AdminBrandChip } from "../../admin-ui";
 import Link from "next/link";
 import { accountRoles, accountStatuses, listAdminAccounts, parseAccountFilters } from "../../../../../src/server/modules/accounts/admin-directory";
 import { requireAdmin } from "../../../../../src/server/modules/auth/admin";
@@ -44,18 +45,26 @@ export default async function AccountsPage({ searchParams }: {
           <Link href={path}>Clear filters</Link>
         </div>
       </form>
-      <div className="admin-queue admin-activity">
-        <Link href="/admin/host-reviews">Review host applications</Link>
+      <section className="admin-queue admin-activity" aria-labelledby="account-results">
+        <h2 id="account-results">Account directory</h2>
         {accounts.length === 0 ? <p>No accounts match these filters.</p> : (
           <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Account results">
             <table className="admin-table">
-              <thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Age verification</th><th scope="col">Created</th></tr></thead>
+              <thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Brands</th><th scope="col">Status</th><th scope="col">Age verification</th><th scope="col">Created</th></tr></thead>
               <tbody>{accounts.map((account) => (
                 <tr key={account.id}>
                   <th scope="row"><strong>{account.displayName}</strong><br /><small>{account.id}</small></th>
                   <td>{roleLabels[account.role]}</td>
+                  <td><div className="admin-brand-list">
+                    {account.brandIds?.length ? account.brandIds.map((id) => <AdminBrandChip key={id} id={id} />) : <small>Unassigned</small>}
+                  </div></td>
                   <td><span className="admin-status" data-status={account.accountStatus}>{statusLabels[account.accountStatus]}</span></td>
-                  <td>{account.ageVerified ? "Verified" : "Pending"}</td>
+                  <td className="admin-age-status">
+                    {account.ageVerified && <span className="admin-status" data-status="approved">Verified</span>}
+                    {account.reportedAge === "adult" && <small>18+ from birth date on file</small>}
+                    {account.reportedAge === "minor" && <small>Under 18 from birth date on file</small>}
+                    {!account.ageVerified && account.reportedAge === null && <small>Age unknown</small>}
+                  </td>
                   <td>{dateFormat.format(account.createdAt)}</td>
                 </tr>
               ))}</tbody>
@@ -66,7 +75,7 @@ export default async function AccountsPage({ searchParams }: {
           {filters.page > 1 && <Link href={pageUrl(filters.page - 1)}>Previous</Link>}
           {hasNextPage && <Link href={pageUrl(filters.page + 1)}>Next</Link>}
         </nav>}
-      </div>
+      </section>
     </section>
   );
 }

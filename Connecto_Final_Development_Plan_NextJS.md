@@ -550,6 +550,10 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [ ] **Stitch admin dashboard acceptance.** The redesigned sign-in and staff redirects were checked. Navigation loading feedback and per-render staff access deduplication are in place. Eleven targeted regressions passed. Verify signed-in page transition timing and forms on desktop and mobile.
+
+- [x] **Razorpay Test Mode capture recovery.** Verified the 2,000-paise capture against Razorpay, reconciled the development order to paid, and confirmed exactly one 2,000-paise wallet credit after retry. Finance staff can recheck matching pending Razorpay orders. Customer refund requests and gateway refunds remain open.
+
 - [x] **Integrated Android brand UI and custom recharge.** Abhijeet confirmed the three-brand device acceptance passed on build 4013. Arjun?s profile, host application, and discovery update is integrated with Razorpay package and custom checkout. Backend tests also verified exact custom credit and no duplicate settlement.
 
 - [x] **Razorpay local wallet regressions.** Simulated Razorpay API tests verified exact amount and capture checks, an interrupted order response, duplicate webhook and checkout callbacks, and one wallet credit. The Android wallet test verified opening checkout, showing a pending payment, and refreshing the wallet after capture. A read-only request verified the provided Live credentials without creating an order.

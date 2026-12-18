@@ -20,6 +20,7 @@ type Package = Omit<z.infer<typeof packageInput>, "revision"> & { currency: "INR
 type Order = {
   id: string; brandId: string; userId: string; packageId: string; provider: string;
   currency: "INR"; amountPaise: number; creditPaise: number; bonusPaise: number;
+  paidAt?: Date; razorpayKeyId?: string; providerOrderId?: string;
   status: "pending" | "paid" | "failed" | "refunded"; createdAt: Date; refundedAt?: Date; refundReason?: string;
 };
 export const paymentStatuses = ["pending", "paid", "failed", "refunded"] as const;
@@ -29,16 +30,17 @@ async function requireStaff(db: Db, adminId: string, session: ClientSession) {
   if (!admin) throw new HttpError(403, "ADMIN_REQUIRED", "An active staff account is required");
 }
 
-export async function listFinance(db: Db, page: number, status?: Order["status"]) {
+export async function listFinance(db: Db, page: number, status?: Order["status"], view?: "packages" | "orders") {
   const skip = (page - 1) * 25;
   const [packages, orders, brands] = await Promise.all([
-    db.collection<Package>("recharge_packages").find({}, { projection: { _id: 0 } })
+    view === "orders" ? [] : db.collection<Package>("recharge_packages").find({}, { projection: { _id: 0 } })
       .sort({ brandId: 1, label: 1, id: 1 }).skip(skip).limit(26).toArray(),
-    db.collection<Order>("payment_orders").find(status ? { status } : {}, { projection: {
+    view === "packages" ? [] : db.collection<Order>("payment_orders").find(status ? { status } : {}, { projection: {
       _id: 0, id: 1, brandId: 1, userId: 1, packageId: 1, provider: 1, currency: 1, status: 1,
       amountPaise: 1, creditPaise: 1, bonusPaise: 1, createdAt: 1, refundedAt: 1, refundReason: 1,
+      paidAt: 1, razorpayKeyId: 1, providerOrderId: 1,
     } }).sort({ createdAt: -1, id: -1 }).skip(skip).limit(26).toArray(),
-    db.collection<{ id: string; name: string }>("brands").find({ enabled: true }, { projection: { _id: 0, id: 1, name: 1 } }).sort({ name: 1 }).toArray(),
+    view === "orders" ? [] : db.collection<{ id: string; name: string }>("brands").find({ enabled: true }, { projection: { _id: 0, id: 1, name: 1 } }).sort({ name: 1 }).toArray(),
   ]);
   return { packages, orders, brands };
 }

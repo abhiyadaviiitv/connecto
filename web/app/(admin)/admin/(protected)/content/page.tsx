@@ -35,7 +35,7 @@ export default async function ContentPage({ searchParams }: {
   return (
     <section className="host-reviews">
       <header className="admin-page-header">
-        <h1>Content</h1>
+        <h1>Content management</h1>
         <p>Manage text entries by brand and locale.</p>
       </header>
       {result && <p role={result === "saved" ? "status" : "alert"}>

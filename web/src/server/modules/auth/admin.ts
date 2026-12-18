@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDatabase } from "../../shared/db";
@@ -16,7 +17,8 @@ export async function linkedAdminId(uid: string) {
   return admin?.id ?? null;
 }
 
-export async function getStaffAccess() {
+// Share verification across the layout and page within one render request.
+export const getStaffAccess = cache(async function getStaffAccess() {
   const session = (await cookies()).get("connecto_admin_session")?.value;
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!session || !projectId) return null;
@@ -26,7 +28,7 @@ export async function getStaffAccess() {
   const adminId = await linkedAdminId(claims.uid);
   if (!adminId) return null;
   return { adminId, permissions: await staffPermissionsFor(getDatabase(), adminId) };
-}
+});
 
 export async function getAdminId(permission: StaffPermission) {
   const access = await getStaffAccess();

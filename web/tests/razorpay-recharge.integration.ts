@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import test from "node:test";
 import { POST as webhook } from "../app/api/webhooks/razorpay/route";
 import type { Account } from "../src/server/modules/auth/identity";
-import { createRazorpayOrder, razorpayEnabled, verifyRazorpayOrder } from "../src/server/modules/payments/razorpay";
+import { createRazorpayOrder, razorpayEnabled, refreshRazorpayOrder, verifyRazorpayOrder } from "../src/server/modules/payments/razorpay";
 import { getWalletBalance } from "../src/server/modules/wallet/ledger";
 import { closeDatabase, getDatabase } from "../src/server/shared/db";
 import { schema } from "../src/server/shared/schema";
@@ -127,7 +127,12 @@ test("Razorpay verifies capture, recovers missed callbacks, and credits each ord
     assert.ok(createdCustom.order.checkout);
     payments.set("pay_custom", { ...record, id: "pay_custom", order_id: createdCustom.order.checkout.orderId,
       amount: 1234, status: "captured", captured: true });
-    const settled = await verifyRazorpayOrder(db, actor, createdCustom.order.id);
+    const [settled, repeated] = await Promise.all([
+      refreshRazorpayOrder(db, createdCustom.order.id),
+      refreshRazorpayOrder(db, createdCustom.order.id),
+    ]);
+    assert.equal(repeated.status, "paid");
+    assert.equal(await db.collection("wallet_ledger_entries").countDocuments({ referenceId: createdCustom.order.id }), 1);
     assert.equal(settled.status, "paid");
     assert.deepEqual(await getWalletBalance(db, actor.id), {
       currency: "INR", paidPaise: 1734, promoPaise: 100, totalPaise: 1834,

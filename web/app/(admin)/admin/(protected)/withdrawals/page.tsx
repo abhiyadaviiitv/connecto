@@ -89,7 +89,9 @@ export default async function WithdrawalsPage({ searchParams }: {
   const result = params.result;
   return (
     <section className="host-reviews">
-      <h1>Withdrawals</h1>
+      <header className="admin-page-header">
+        <h1>Withdrawals</h1>
+      </header>
       {demoEnabled && <form action={createSample} className="host-review-actions">
         <button>Add demo request</button>
       </form>}

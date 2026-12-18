@@ -1,4 +1,5 @@
 import type { Db, Filter } from "mongodb";
+import { ageOnUtcDate } from "../onboarding/policy";
 
 export const accountRoles = ["customer", "host"] as const;
 export const accountStatuses = ["active", "pending", "suspended", "deleted"] as const;
@@ -9,6 +10,8 @@ type Account = {
   role: typeof accountRoles[number];
   accountStatus: typeof accountStatuses[number];
   ageVerified: boolean;
+  birthDate?: Date;
+  brandIds?: string[];
   isDummy: boolean;
   createdAt: Date;
 };
@@ -35,7 +38,14 @@ export async function listAdminAccounts(db: Db, filters: ReturnType<typeof parse
   }
   const pageSize = 25;
   const accounts = await db.collection<Account>("users").find(match, {
-    projection: { _id: 0, id: 1, displayName: 1, role: 1, accountStatus: 1, ageVerified: 1, createdAt: 1 },
+    projection: { _id: 0, id: 1, displayName: 1, role: 1, accountStatus: 1, ageVerified: 1, birthDate: 1, brandIds: 1, createdAt: 1 },
   }).sort({ createdAt: -1, id: 1 }).skip((page - 1) * pageSize).limit(pageSize + 1).toArray();
-  return { accounts: accounts.slice(0, pageSize), hasNextPage: page < 1000 && accounts.length > pageSize };
+  const now = new Date();
+  const rows = accounts.slice(0, pageSize).map(({ birthDate, ...account }) => ({
+    ...account,
+    reportedAge: birthDate instanceof Date && Number.isFinite(birthDate.getTime()) && birthDate <= now
+      ? (ageOnUtcDate(birthDate, now) >= 18 ? "adult" as const : "minor" as const)
+      : null,
+  }));
+  return { accounts: rows, hasNextPage: page < 1000 && accounts.length > pageSize };
 }

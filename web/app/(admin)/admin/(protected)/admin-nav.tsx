@@ -1,32 +1,85 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import type { StaffPermission } from "../../../../src/server/modules/auth/staff-access";
+import { AdminBrand, AdminIcon, type IconName } from "../admin-ui";
 
-const links: { href: string; label: string; permission?: StaffPermission }[] = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/accounts", label: "Accounts", permission: "accounts.read" },
-  { href: "/admin/host-reviews", label: "Host applications", permission: "hosts.review" },
-  { href: "/admin/moderation", label: "Moderation", permission: "reports.review" },
-  { href: "/admin/withdrawals", label: "Withdrawals", permission: "withdrawals.review" },
-  { href: "/admin/pricing", label: "Pricing", permission: "finance.read" },
-  { href: "/admin/payments", label: "Payments", permission: "finance.read" },
-  { href: "/admin/reconciliation", label: "Reconciliation", permission: "finance.read" },
-  { href: "/admin/audit", label: "Audit log", permission: "audit.read" },
-  { href: "/admin/content", label: "Content", permission: "content.manage" },
-  { href: "/admin/privacy", label: "Privacy requests", permission: "privacy.review" },
+type AdminLink = [href: string, label: string, icon: IconName, permission?: StaffPermission];
+const groups: { label: string; links: AdminLink[] }[] = [
+  { label: "Workspace", links: [
+    ["/admin", "Overview", "dashboard"],
+    ["/admin/accounts", "Accounts", "users", "accounts.read"],
+    ["/admin/host-reviews", "Host applications", "clipboard", "hosts.review"],
+    ["/admin/moderation", "Moderation", "shield", "reports.review"],
+  ] },
+  { label: "Finance", links: [
+    ["/admin/pricing", "Pricing", "tag", "finance.read"],
+    ["/admin/payments", "Payments", "card", "finance.read"],
+    ["/admin/reconciliation", "Call reconciliation", "chart", "finance.read"],
+    ["/admin/withdrawals", "Withdrawals", "wallet", "withdrawals.review"],
+  ] },
+  { label: "Governance", links: [
+    ["/admin/privacy", "Privacy requests", "lock", "privacy.review"],
+    ["/admin/content", "Content management", "file", "content.manage"],
+    ["/admin/audit", "Audit log", "history", "audit.read"],
+  ] },
 ];
 
-export default function AdminNav({ permissions }: { permissions: StaffPermission[] }) {
+function NavigationStatus() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="admin-nav-pending" role="status">Loading</span> : null;
+}
+
+export default function AdminShell({ permissions, children }: {
+  permissions: StaffPermission[];
+  children: ReactNode;
+}) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const current = groups.flatMap(({ links }) => links).find(([href]) => href === pathname);
+
   return (
-    <nav aria-label="Admin">
-      {links.filter(({ permission }) => !permission || permissions.includes(permission)).map(({ href, label }) => (
-        <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
-          {label}
-        </Link>
-      ))}
-    </nav>
+    <div className="admin-shell" data-collapsed={collapsed} data-menu-open={mobileOpen}>
+      <a className="admin-skip" href="#admin-main">Skip to content</a>
+      <aside className="admin-sidebar" id="admin-sidebar">
+        <Link href="/admin" className="admin-brand-link" onClick={() => setMobileOpen(false)}><AdminBrand /></Link>
+        <nav aria-label="Admin navigation">
+          {groups.map(({ label, links }) => {
+            const visible = links.filter(([, , , permission]) => !permission || permissions.includes(permission));
+            return visible.length > 0 && (
+              <div className="admin-nav-group" key={label}>
+                <p>{label}</p>
+                {visible.map(([href, title, icon]) => (
+                  <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+                    aria-label={title} title={collapsed ? title : undefined} onClick={() => setMobileOpen(false)}>
+                    <AdminIcon name={icon} /><span>{title}</span><NavigationStatus />
+                  </Link>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+        <div className="admin-sidebar-footer"><AdminIcon name="lock" /><span>Staff workspace</span></div>
+      </aside>
+      <header className="admin-topbar">
+        <button className="admin-icon-button admin-desktop-toggle" type="button" aria-controls="admin-sidebar"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}>
+          <AdminIcon name="sidebar" />
+        </button>
+        <button className="admin-icon-button admin-mobile-toggle" type="button" aria-controls="admin-sidebar"
+          aria-expanded={mobileOpen} aria-label={mobileOpen ? "Close navigation" : "Open navigation"} onClick={() => setMobileOpen(!mobileOpen)}>
+          <AdminIcon name={mobileOpen ? "close" : "menu"} />
+        </button>
+        <nav className="admin-breadcrumb" aria-label="Breadcrumb">
+          <Link href="/admin" onClick={() => setMobileOpen(false)}>Admin</Link>
+          <AdminIcon name="chevron" />
+          <span aria-current="page">{current?.[1] ?? "Staff workspace"}</span>
+        </nav>
+      </header>
+      <main className="admin-content" id="admin-main" tabIndex={-1}>{children}</main>
+    </div>
   );
 }

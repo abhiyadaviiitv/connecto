@@ -21,6 +21,13 @@ const onboardingInput = z.strictObject({
   }),
 });
 
+export function ageOnUtcDate(birthDate: Date, now: Date) {
+  const month = now.getUTCMonth();
+  const birthMonth = birthDate.getUTCMonth();
+  const birthdayPassed = month > birthMonth || (month === birthMonth && now.getUTCDate() >= birthDate.getUTCDate());
+  return now.getUTCFullYear() - birthDate.getUTCFullYear() - (birthdayPassed ? 0 : 1);
+}
+
 export function validateOnboarding(
   input: unknown,
   publishedConsentVersion: string | null,
@@ -44,14 +51,10 @@ export function validateOnboarding(
     throw new HttpError(400, "INVALID_ONBOARDING", "Accept the required personal information processing consent");
   }
 
-  const [birthYear, birthMonth, birthDay] = birthDate.split("-").map(Number);
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth() + 1;
-  const day = now.getUTCDate();
-  const birthdayPassed = month > birthMonth || (month === birthMonth && day >= birthDay);
-  const age = year - birthYear - (birthdayPassed ? 0 : 1);
+  const date = new Date(birthDate + "T00:00:00.000Z");
+  const age = ageOnUtcDate(date, now);
 
-  if (birthYear === 0 || age < 0) {
+  if (date.getUTCFullYear() === 0 || age < 0) {
     throw new HttpError(400, "INVALID_BIRTH_DATE", "Provide a valid birth date");
   }
   if (age < 18) {
@@ -59,7 +62,7 @@ export function validateOnboarding(
   }
 
   return {
-    birthDate: new Date(`${birthDate}T00:00:00.000Z`),
+    birthDate: date,
     application: accountType === "host"
       ? { type: "host", approvalStatus: "pending" } as const
       : { type: "customer" } as const,

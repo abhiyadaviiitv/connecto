@@ -187,6 +187,15 @@ export async function verifyRazorpayOrder(db: Db, actor: Account, id: string, pr
   return reconcile(db, order, credentials, proof?.razorpayPaymentId);
 }
 
+export async function refreshRazorpayOrder(db: Db, id: string) {
+  const credentials = requireConfig(db);
+  const row = await db.collection<RazorpayOrder>("payment_orders").findOne({
+    id, provider: "razorpay", razorpayKeyId: credentials.keyId,
+  });
+  if (!row || !orderId.safeParse(row.providerOrderId).success) throw notFound();
+  return reconcile(db, row, credentials);
+}
+
 export async function reconcileRazorpayCapture(db: Db, gatewayOrderId: string, gatewayPaymentId: string) {
   const row = await db.collection<RazorpayOrder>("payment_orders").findOne({
     provider: "razorpay", providerOrderId: gatewayOrderId,

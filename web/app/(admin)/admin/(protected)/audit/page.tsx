@@ -26,22 +26,29 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   }).sort({ createdAt: -1, id: -1 }).skip((page - 1) * pageSize).limit(pageSize + 1).toArray();
   return (
     <section className="host-reviews">
-      <h1>Audit log</h1>
+      <header className="admin-page-header">
+        <h1>Audit log</h1>
+        <p>Review staff actions and preview message retention.</p>
+      </header>
       <nav className="host-review-tabs" aria-label="Audit event type">
         <Link href="/admin/audit" aria-current={!signIns ? "page" : undefined}>All events</Link>
         <Link href="/admin/audit?action=staff_sign_in" aria-current={signIns ? "page" : undefined}>Staff sign-ins</Link>
       </nav>
-      {canExport && <form action="/api/admin/audit-export" method="post" className="host-review-form">
-        <p>The CSV contains up to {maxAuditExportRows} recent audit events and omits event metadata.</p>
-        <label>Export reason <textarea name="reason" required minLength={5} maxLength={500} rows={2} /></label>
-        <div className="host-review-actions"><button>Download audit CSV</button></div>
-      </form>}
-      <form action="/admin/audit" className="host-review-form">
-        <label>Preview messages created before (UTC)
-          <input name="cutoff" type="date" required defaultValue={retention ? params.cutoff : undefined} />
-        </label>
-        <div className="host-review-actions"><button>Preview retention</button></div>
-      </form>
+      <div className="admin-overview-grid admin-audit-tools">
+        {canExport && <form action="/api/admin/audit-export" method="post" className="host-review-form admin-queue">
+          <h2>Export audit events</h2>
+          <p>The CSV contains up to {maxAuditExportRows} recent audit events and omits event metadata.</p>
+          <label>Export reason <textarea name="reason" required minLength={5} maxLength={500} rows={2} /></label>
+          <div className="host-review-actions"><button>Download audit CSV</button></div>
+        </form>}
+        <form action="/admin/audit" className="host-review-form admin-queue">
+          <h2>Message retention</h2>
+          <label>Preview messages created before (UTC)
+            <input name="cutoff" type="date" required defaultValue={retention ? params.cutoff : undefined} />
+          </label>
+          <div className="host-review-actions"><button>Preview retention</button></div>
+        </form>
+      </div>
       {retention && <p role="status">{retention.messages} messages, including {retention.images} images, before {params.cutoff} UTC.</p>}
       {params.cutoff && !retention && <p role="alert">Choose a valid cutoff date.</p>}
       {events.length === 0 ? <p>No audit events on this page.</p> : (

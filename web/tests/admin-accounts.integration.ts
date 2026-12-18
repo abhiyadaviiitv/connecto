@@ -35,8 +35,12 @@ test("account directory filters, paginates, and returns only staff directory fie
     const host = await listAdminAccounts(db, parseAccountFilters({ role: "host", status: "pending", q: "[a]" }));
     assert.deepEqual(host.accounts, [{
       id: "host-1", displayName: "Host [A]", role: "host", accountStatus: "pending",
-      ageVerified: true, createdAt: new Date(100),
+      ageVerified: true, reportedAge: null, createdAt: new Date(100),
     }]);
+    await db.collection("users").updateOne({ id: "host-1" }, { $set: { birthDate: new Date("1990-01-01") } });
+    const reported = (await listAdminAccounts(db, parseAccountFilters({ q: "host-1" }))).accounts[0];
+    assert.equal(reported.reportedAge, "adult");
+    assert.ok(!("birthDate" in reported));
     for (const q of ["staff", "dummy", ".*"]) {
       assert.deepEqual((await listAdminAccounts(db, parseAccountFilters({ q }))).accounts, []);
     }

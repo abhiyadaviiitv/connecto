@@ -1,3 +1,4 @@
+import { AdminBrand, AdminIcon } from "../admin-ui";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -85,19 +86,35 @@ async function signIn(form: FormData) {
 export default async function AdminLogin({ searchParams }: { searchParams: Promise<{ failed?: string }> }) {
   const enabled = developmentLoginEnabled((await headers()).get("host"));
   const { failed } = await searchParams;
+  const mfaRequired = staffMfaRequired();
+  const codeInput = <label>Authenticator code <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required={mfaRequired} /></label>;
   return (
-    <main className="admin-login">
-      <div className="admin-brand"><span aria-hidden="true">C</span> Connecto Admin</div>
-      <h1>Staff sign-in</h1>
-      {enabled ? (
-        <form action={signIn} className="admin-login-form">
-          <label>Test staff email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-          <label>Password <input name="password" type="password" autoComplete="current-password" maxLength={4096} required /></label>
-          <label>Authenticator code <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required={staffMfaRequired()} /></label>
-          {failed && <p role="alert">Could not sign in with this test staff account.</p>}
-          <button type="submit">Sign in</button>
-        </form>
-      ) : <p>Staff sign-in is pending Firebase integration.</p>}
+    <main className="admin-auth">
+      <div className="admin-auth-inner">
+        <AdminBrand />
+        <section className="admin-login" aria-labelledby="staff-sign-in">
+          <header className="admin-page-header">
+            <span className="admin-metric-icon"><AdminIcon name="lock" /></span>
+            <h1 id="staff-sign-in">Staff sign-in</h1>
+            {enabled && <p>Use your test staff account to access the dashboard.</p>}
+          </header>
+          {enabled ? (
+            <form action={signIn} className="admin-login-form">
+              <label>Test staff email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+              <label>Password <input name="password" type="password" autoComplete="current-password" maxLength={4096} required /></label>
+              {mfaRequired ? codeInput : (
+                <details className="admin-mfa">
+                  <summary>Use an authenticator code</summary>
+                  <p>Enter the six-digit code from your authenticator app if you enrolled this account.</p>
+                  {codeInput}
+                </details>
+              )}
+              {failed && <p role="alert">Could not sign in with this test staff account.</p>}
+              <button type="submit">Sign in</button>
+            </form>
+          ) : <p role="status" className="admin-notice">Staff sign-in is unavailable in this environment.</p>}
+        </section>
+      </div>
     </main>
   );
 }
