@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/auth_client.dart';
+import '../design/connecto_theme.dart';
 import 'privacy_client.dart';
 import 'privacy_copy.dart';
 
@@ -96,6 +97,8 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final status = switch (_status) {
       'pending' => PrivacyText.pending,
       'processing' => PrivacyText.processing,
@@ -105,11 +108,16 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
     };
     return Scaffold(
       appBar: AppBar(title: Text(_text(PrivacyText.title))),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+        child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (_loaded)
+          if (_busy) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+          ],
+          if (_loaded) ...[
             DropdownButtonFormField<String>(
               key: ValueKey(_locale),
               initialValue: _locale,
@@ -126,29 +134,92 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
             ),
-          ListTile(
-            title: Text(_text(PrivacyText.policy)),
-            trailing: const Icon(Icons.open_in_new),
-            onTap: _openPolicy,
+            const SizedBox(height: 16),
+          ],
+          Container(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(Icons.description_outlined, color: colors.primary),
+              title: Text(_text(PrivacyText.policy)),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: _openPolicy,
+            ),
           ),
-          if (status != null)
+          if (status != null) ...[
+            const SizedBox(height: 12),
             Semantics(
               liveRegion: true,
-              child: ListTile(title: Text(_text(status))),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: switch (status) {
+                    PrivacyText.completed => const Color(0xFFC2FFD2),
+                    PrivacyText.rejected => colors.errorContainer,
+                    _ => const Color(0xFFFFDBCA),
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  _text(status),
+                  style: text.bodyMedium?.copyWith(
+                    color: switch (status) {
+                      PrivacyText.completed => const Color(0xFF00210F),
+                      PrivacyText.rejected => colors.onErrorContainer,
+                      _ => const Color(0xFF331200),
+                    },
+                  ),
+                ),
+              ),
             ),
-          if (_loaded && (status == null || status == PrivacyText.rejected))
-            OutlinedButton(
+          ],
+          if (_loaded && (status == null || status == PrivacyText.rejected)) ...[
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.error,
+                side: BorderSide(color: colors.error.withValues(alpha: 0.5)),
+              ),
               onPressed: _busy ? null : _requestDeletion,
-              child: Text(_text(PrivacyText.deletion)),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(_text(PrivacyText.deletion)),
             ),
+          ],
           if (_failed) ...[
-            Semantics(liveRegion: true, child: Text(_text(PrivacyText.error))),
-            TextButton(
-              onPressed: _busy ? null : _load,
-              child: Text(_text(PrivacyText.retry)),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _text(PrivacyText.error),
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : _load,
+                    child: Text(_text(PrivacyText.retry)),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
+      ),
       ),
     );
   }

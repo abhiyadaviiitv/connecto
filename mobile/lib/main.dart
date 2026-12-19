@@ -16,6 +16,7 @@ import 'earnings/host_earnings.dart';
 import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
 import 'privacy/privacy_screen.dart';
+import 'settings/customer_settings.dart';
 import 'wallet/recharge_screen.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
@@ -32,44 +33,16 @@ class ConnectoApp extends StatelessWidget {
     return MaterialApp(
       title: brand.title,
       theme: connectoTheme(brand.seedColor),
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _BrandWelcome(brand: brand),
-                    const SizedBox(height: 24),
-                    Builder(
-                      builder: (context) => FilledButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                const SignInScreen(onSignedIn: _signedInHome),
-                          ),
-                        ),
-                        icon: const Icon(Icons.arrow_forward),
-                        label: const Text('Sign in or create an account'),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: [
-                        for (final role in PreviewRole.values)
-                          _RolePreviewButton(role: role),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      home: SignInScreen(
+        onSignedIn: _signedInHome,
+        header: _BrandWelcome(brand: brand),
+        footer: const Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            _RolePreviewButton(role: PreviewRole.customer),
+            _RolePreviewButton(role: PreviewRole.host),
+          ],
         ),
       ),
     );
@@ -85,60 +58,63 @@ class _BrandWelcome extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final centered = brand == Brand.demoB;
-    final foreground = brand == Brand.connecto
-        ? colors.onPrimary
-        : centered
-        ? colors.onSecondaryContainer
-        : colors.onSurface;
-    final mark = Icon(brand.mark, size: 36, color: foreground);
-    final title = Text(
-      brand.title,
-      style: theme.textTheme.headlineLarge?.copyWith(color: foreground),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(28),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(centered ? 36 : 24),
-        color: centered ? colors.secondaryContainer : colors.surface,
-        border: brand == Brand.demoC
-            ? Border.all(color: colors.outlineVariant)
-            : null,
-        gradient: brand == Brand.connecto
-            ? LinearGradient(
-                colors: [colors.primary, colors.tertiary],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : null,
-      ),
-      child: Column(
-        crossAxisAlignment: centered
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        children: [
-          if (brand == Brand.demoC)
-            Row(
-              children: [
-                mark,
-                const SizedBox(width: 12),
-                Expanded(child: title),
-              ],
-            )
-          else ...[
-            mark,
-            const SizedBox(height: 24),
-            title,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: brand == Brand.connecto
+                  ? Image.asset(
+                      'assets/stitch/connecto-mark.png',
+                      width: 54,
+                      height: 54,
+                    )
+                  : ColoredBox(
+                      color: colors.primary,
+                      child: SizedBox.square(
+                        dimension: 54,
+                        child: Icon(brand.mark, color: colors.onPrimary),
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(brand.title, style: theme.textTheme.titleLarge),
+            ),
           ],
-          const SizedBox(height: 8),
-          Text(
-            'Discover hosts for chat, audio, and video conversations.',
-            textAlign: centered ? TextAlign.center : TextAlign.start,
-            style: theme.textTheme.bodyLarge?.copyWith(color: foreground),
+        ),
+        const SizedBox(height: 24),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.outlineVariant),
           ),
-        ],
-      ),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.forum_outlined, color: colors.primary, size: 30),
+                const SizedBox(height: 14),
+                Text(
+                  'Real conversations with verified hosts',
+                  style: theme.textTheme.displaySmall,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Chat, call, or join a masked video session. See the rate before you connect.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -271,6 +247,7 @@ class _RoleHome extends StatefulWidget {
 
 class _RoleHomeState extends State<_RoleHome> {
   int selected = 0;
+  final _visitedTabs = <int>{0};
 
   @override
   Widget build(BuildContext context) {
@@ -280,120 +257,162 @@ class _RoleHomeState extends State<_RoleHome> {
     final token = widget.profileToken;
     final account = widget.account;
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    final destinations =
-        <({String label, IconData icon, WidgetBuilder builder})>[
-          if (account != null)
+    final live = !widget.isPreview && token != null && account != null;
+    final tabs =
+        <({String label, IconData icon, Widget body, bool ownsAppBar})>[
+          (
+            label: live && customer ? 'Discover' : 'Home',
+            icon: customer ? Icons.explore_outlined : Icons.dashboard_outlined,
+            body: live
+                ? customer
+                      ? CustomerHome(token: token, account: account)
+                      : HostDashboard(token: token)
+                : const _RolePreviewPage(
+                    label: 'Home preview',
+                    icon: Icons.home_outlined,
+                  ),
+            ownsAppBar: false,
+          ),
+          if (live) ...[
             (
               label: 'Calls',
               icon: Icons.call_outlined,
-              builder: (_) => CallsScreen(account: account),
+              body: CallsScreen(account: account),
+              ownsAppBar: true,
             ),
-          if (account != null && android && kDebugMode)
+            if (android && kDebugMode)
+              (
+                label: 'Chats',
+                icon: Icons.chat_bubble_outline,
+                body: ChatInbox(account: account),
+                ownsAppBar: true,
+              ),
+            if (customer) ...[
+              (
+                label: 'Wallet',
+                icon: Icons.account_balance_wallet_outlined,
+                body: const RechargeScreen(),
+                ownsAppBar: true,
+              ),
+              (
+                label: 'Settings',
+                icon: Icons.settings_outlined,
+                body: CustomerSettings(token: token),
+                ownsAppBar: true,
+              ),
+            ] else ...[
+              (
+                label: 'Earnings',
+                icon: Icons.payments_outlined,
+                body: const HostEarnings(live: true),
+                ownsAppBar: false,
+              ),
+              (
+                label: 'Privacy',
+                icon: Icons.privacy_tip_outlined,
+                body: const PrivacyScreen(),
+                ownsAppBar: true,
+              ),
+            ],
+          ] else
             (
-              label: 'Chats',
-              icon: Icons.chat_bubble_outline,
-              builder: (_) => ChatInbox(account: account),
-            ),
-          if (customer && token != null && !widget.isPreview)
-            (
-              label: 'Wallet',
-              icon: Icons.account_balance_wallet_outlined,
-              builder: (_) => const RechargeScreen(),
-            ),
-          if (!customer && token != null && !widget.isPreview)
-            (
-              label: 'Privacy',
-              icon: Icons.privacy_tip_outlined,
-              builder: (_) => const PrivacyScreen(),
+              label: secondary,
+              icon: customer ? Icons.history : Icons.payments_outlined,
+              body: _RolePreviewPage(
+                label: '$secondary preview',
+                icon: Icons.history,
+              ),
+              ownsAppBar: false,
             ),
         ];
-    final Widget body;
-    if (customer && selected == 1 && widget.account != null) {
-      body = const RecentCalls();
-    } else if (!widget.isPreview && token != null && !customer) {
-      body = IndexedStack(
-        index: selected,
-        children: [
-          HostDashboard(token: token),
-          HostEarnings(live: !widget.isPreview),
-        ],
-      );
-    } else if (!widget.isPreview &&
-        token != null &&
-        selected == 0 &&
-        widget.account != null) {
-      body = CustomerHome(token: token, account: widget.account!);
-    } else {
-      body = ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          ScreenIntro(
-            icon: selected == 0 ? Icons.home_outlined : Icons.history,
-            title: selected == 0 ? 'Home preview' : '$secondary preview',
-            description: 'Sign in to see your account data.',
-          ),
-        ],
-      );
-    }
+    final current = tabs[selected];
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.isPreview ? '$title preview' : title),
-        actions: [
-          if (android && account != null)
-            DeviceNotificationsButton(brandIds: account.brandIds),
-          if (widget.profileToken case final token?)
-            _ProfileButton(
-              token: token,
-              host: !customer,
-              onHostApproved: (account) {
-                if (!context.mounted) return;
-                final roleRoute = ModalRoute.of(context);
-                final navigator = Navigator.of(context);
-                navigator.popUntil(
-                  (route) => route == roleRoute || route.isFirst,
-                );
-                navigator.pushReplacement<void, void>(
-                  MaterialPageRoute(builder: (_) => _signedInHome(account)),
-                );
-              },
-            ),
-          if (destinations.isNotEmpty)
-            PopupMenuButton<int>(
-              tooltip: 'More options',
-              onSelected: (index) => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: destinations[index].builder),
+      appBar: current.ownsAppBar
+          ? null
+          : AppBar(
+              title: Text(
+                live
+                    ? (selected == 0
+                          ? (customer ? 'Discover Hosts' : 'Host Dashboard')
+                          : current.label)
+                    : '$title preview',
               ),
-              itemBuilder: (_) => [
-                for (final (index, destination) in destinations.indexed)
-                  PopupMenuItem(
-                    value: index,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(destination.icon),
-                      title: Text(destination.label),
+              actions: [
+                if (android && account != null)
+                  DeviceNotificationsButton(brandIds: account.brandIds),
+                if (widget.profileToken case final token?)
+                  _ProfileButton(
+                    token: token,
+                    host: !customer,
+                    onHostApproved: (account) {
+                      if (!context.mounted) return;
+                      final roleRoute = ModalRoute.of(context);
+                      final navigator = Navigator.of(context);
+                      navigator.popUntil(
+                        (route) => route == roleRoute || route.isFirst,
+                      );
+                      navigator.pushReplacement<void, void>(
+                        MaterialPageRoute(
+                          builder: (_) => _signedInHome(account),
+                        ),
+                      );
+                    },
+                  ),
+                if (live && customer)
+                  IconButton(
+                    tooltip: 'Recent calls',
+                    icon: const Icon(Icons.history),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: const Text('Recent calls')),
+                          body: const RecentCalls(),
+                        ),
+                      ),
                     ),
                   ),
               ],
             ),
+      body: IndexedStack(
+        index: selected,
+        children: [
+          for (final (index, tab) in tabs.indexed)
+            if (_visitedTabs.contains(index))
+              tab.body
+            else
+              const SizedBox.shrink(),
         ],
       ),
-      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
-        onDestinationSelected: (index) => setState(() => selected = index),
+        onDestinationSelected: (index) => setState(() {
+          _visitedTabs.add(index);
+          selected = index;
+        }),
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(
-              customer ? Icons.history : Icons.account_balance_wallet_outlined,
-            ),
-            label: secondary,
-          ),
+          for (final tab in tabs)
+            NavigationDestination(icon: Icon(tab.icon), label: tab.label),
         ],
       ),
     );
   }
+}
+
+class _RolePreviewPage extends StatelessWidget {
+  const _RolePreviewPage({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(24),
+    children: [
+      ScreenIntro(
+        icon: icon,
+        title: label,
+        description: 'Sign in to see your account data.',
+      ),
+    ],
+  );
 }

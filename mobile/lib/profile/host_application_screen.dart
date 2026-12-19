@@ -246,24 +246,83 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
                   child: const Text('Submit application'),
                 ),
               ] else if (_status != null) ...[
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.fact_check_outlined),
-                    title: Text(switch (_status) {
-                      'pending' => 'Pending admin review',
-                      'approved' => 'Application approved',
-                      'rejected' => 'Application declined',
-                      _ => 'Application status unavailable',
-                    }),
-                    subtitle: Text(switch (_status) {
-                      'pending' => 'You can keep using your customer account while we review your application.',
-                      'approved' => 'Your host account is ready.',
-                      'rejected' =>
-                        _reason ?? 'The review team declined your application.',
-                      _ => 'Refresh to check your application.',
-                    }),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: switch (_status) {
+                      'approved' => const Color(0xFFC2FFD2),
+                      'rejected' => colors.errorContainer,
+                      'pending' => const Color(0xFFFFDBCA),
+                      _ => colors.surfaceContainerLow,
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        switch (_status) {
+                          'approved' => Icons.verified_outlined,
+                          'rejected' => Icons.error_outline,
+                          'pending' => Icons.schedule,
+                          _ => Icons.fact_check_outlined,
+                        },
+                        color: switch (_status) {
+                          'approved' => const Color(0xFF00210F),
+                          'rejected' => colors.onErrorContainer,
+                          'pending' => const Color(0xFF331200),
+                          _ => colors.onSurfaceVariant,
+                        },
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              switch (_status) {
+                                'pending' => 'Pending admin review',
+                                'approved' => 'Application approved',
+                                'rejected' => 'Application declined',
+                                _ => 'Application status unavailable',
+                              },
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: switch (_status) {
+                                      'approved' => const Color(0xFF00210F),
+                                      'rejected' => colors.onErrorContainer,
+                                      'pending' => const Color(0xFF331200),
+                                      _ => colors.onSurface,
+                                    },
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              switch (_status) {
+                                'pending' => 'You can keep using your customer account while we review your application.',
+                                'approved' => 'Your host account is ready.',
+                                'rejected' =>
+                                  _reason ??
+                                      'The review team declined your application.',
+                                _ => 'Refresh to check your application.',
+                              },
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: switch (_status) {
+                                      'approved' => const Color(0xFF00210F),
+                                      'rejected' => colors.onErrorContainer,
+                                      'pending' => const Color(0xFF331200),
+                                      _ => colors.onSurfaceVariant,
+                                    },
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 12),
                 if (_status == 'approved' && widget.onApproved != null)
                   FilledButton(
                     onPressed: _busy ? null : () => _request(openHost: true),
@@ -271,11 +330,23 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
                   ),
               ],
               if (_busy) const Center(child: CircularProgressIndicator()),
-              if (_error case final error?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(error, style: TextStyle(color: colors.error)),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(color: colors.onErrorContainer),
+                    ),
+                  ),
                 ),
+              ],
               if (!_busy && (_status != 'not_applied' || _error != null))
                 TextButton(
                   onPressed: _request,

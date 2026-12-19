@@ -61,68 +61,166 @@ class _CustomerWalletState extends State<CustomerWallet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Wallet')),
-      body: RefreshIndicator(
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+        child: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            const ScreenIntro(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'Your balance',
-            ),
             FutureBuilder(
               future: _balance,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const LinearProgressIndicator(
-                    semanticsLabel: 'Loading wallet',
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: LinearProgressIndicator(
+                      semanticsLabel: 'Loading wallet',
+                    ),
                   );
                 }
                 if (snapshot.data case final balance?) {
-                  return Card(
+                  return Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: colors.primary.withValues(alpha: 0.25),
+                      ),
+                    ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ListTile(
-                          title: const Text('Total balance'),
-                          subtitle: Text(
-                            formatPaise(balance.total),
-                            style: Theme.of(context).textTheme.headlineSmall,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              color: colors.onPrimaryContainer,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Total balance',
+                              style: text.labelLarge?.copyWith(
+                                color: colors.onPrimaryContainer,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          formatPaise(balance.total),
+                          style: text.displaySmall?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        ListTile(
-                          title: const Text('Paid balance'),
-                          trailing: Text(formatPaise(balance.paid)),
+                        const SizedBox(height: 16),
+                        Divider(
+                          height: 1,
+                          color: colors.onPrimaryContainer.withValues(
+                            alpha: 0.2,
+                          ),
                         ),
-                        ListTile(
-                          title: const Text('Promotional balance'),
-                          trailing: Text(formatPaise(balance.promotional)),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Paid balance',
+                                    style: text.bodySmall?.copyWith(
+                                      color: colors.onPrimaryContainer
+                                          .withValues(alpha: 0.8),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    formatPaise(balance.paid),
+                                    style: text.titleMedium?.copyWith(
+                                      color: colors.onPrimaryContainer,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Promotional',
+                                    style: text.bodySmall?.copyWith(
+                                      color: colors.onPrimaryContainer
+                                          .withValues(alpha: 0.8),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    formatPaise(balance.promotional),
+                                    style: text.titleMedium?.copyWith(
+                                      color: colors.onPrimaryContainer,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   );
                 }
                 final error = snapshot.error;
-                return Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: Text(
-                      error is SignInFailure
-                          ? error.message
-                          : 'Could not load your wallet balance.',
-                    ),
-                    trailing: TextButton(
-                      onPressed: _refresh,
-                      child: const Text('Retry'),
-                    ),
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        color: colors.onErrorContainer,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          error is SignInFailure
+                              ? error.message
+                              : 'Could not load your wallet balance.',
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _refresh,
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
                 );
               },
             ),
           ],
         ),
+      ),
       ),
     );
   }

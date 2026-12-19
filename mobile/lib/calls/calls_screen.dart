@@ -277,8 +277,39 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
               child: const Text('End call'),
             ),
           ],
-          if (_presenceError != null) Text(_presenceError!),
-          if (_error != null) Text(_error!),
+          if (_presenceError != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFDBCA),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                _presenceError!,
+                style: const TextStyle(color: Color(0xFF331200)),
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

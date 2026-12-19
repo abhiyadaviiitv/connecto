@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../design/connecto_theme.dart';
-
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,7 +13,15 @@ import 'native_providers.dart';
 import 'phone_sign_in_screen.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({required this.onSignedIn, super.key});
+  const SignInScreen({
+    required this.onSignedIn,
+    this.header,
+    this.footer,
+    super.key,
+  });
+
+  final Widget? header;
+  final Widget? footer;
 
   final Widget Function(SignedInAccount) onSignedIn;
 
@@ -187,7 +193,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final action = _creatingAccount ? 'Create account' : 'Sign in';
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(action)),
+      appBar: widget.header == null ? AppBar(title: Text(action)) : null,
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -199,12 +205,27 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    ScreenIntro(
-                      icon: Icons.lock_outline,
-                      title: _creatingAccount
-                          ? 'Your email account'
-                          : 'Welcome back',
+                    if (widget.header case final header?) ...[
+                      header,
+                      const SizedBox(height: 20),
+                    ],
+                    if (!_creatingAccount && NativeProviders.available) ...[
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _externalSignIn(phone: true),
+                        icon: const Icon(Icons.phone_android),
+                        label: const Text('Sign in with phone'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      _creatingAccount
+                          ? 'Create an email account'
+                          : 'Sign in with email',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _email,
                       enabled: !_busy,
@@ -261,13 +282,6 @@ class _SignInScreenState extends State<SignInScreen> {
                       OutlinedButton.icon(
                         onPressed: _busy
                             ? null
-                            : () => _externalSignIn(phone: true),
-                        icon: const Icon(Icons.phone_android),
-                        label: const Text('Sign in with phone'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy
-                            ? null
                             : () => _externalSignIn(phone: false),
                         icon: const Icon(Icons.account_circle_outlined),
                         label: const Text('Sign in with Google'),
@@ -287,6 +301,10 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                         ),
                       ),
+                    if (!_creatingAccount && widget.footer != null) ...[
+                      const SizedBox(height: 12),
+                      widget.footer!,
+                    ],
                   ],
                 ),
               ),

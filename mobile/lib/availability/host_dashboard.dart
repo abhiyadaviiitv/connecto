@@ -97,115 +97,277 @@ class _HostDashboardState extends State<HostDashboard>
   @override
   Widget build(BuildContext context) {
     final availability = _availability;
-    return RefreshIndicator(
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final isOnline =
+        availability != null && availability.online && availability.canGoOnline;
+    final (badgeBg, badgeFg, dotColor, badgeLabel) = switch ((
+      _error != null,
+      availability?.status,
+    )) {
+      (true, _) => (
+        colors.errorContainer,
+        colors.onErrorContainer,
+        colors.error,
+        'Status unavailable',
+      ),
+      (false, 'available') => (
+        const Color(0xFFC2FFD2),
+        const Color(0xFF00210F),
+        const Color(0xFF006D3E),
+        'Available',
+      ),
+      (false, 'busy') => (
+        const Color(0xFFFFDBCA),
+        const Color(0xFF331200),
+        const Color(0xFF9B4500),
+        'Busy',
+      ),
+      (false, 'online') => (
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+        colors.primary,
+        'Online · No services',
+      ),
+      _ => (
+        colors.surfaceContainerHigh,
+        colors.onSurfaceVariant,
+        colors.outline,
+        'Offline',
+      ),
+    };
+
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+      child: RefreshIndicator(
       onRefresh: () => _refresh(heartbeat: _foreground),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          const ScreenIntro(
-            icon: Icons.sensors,
-            title: 'Availability',
-            description: 'Manage when customers can reach you.',
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Host Dashboard', style: text.titleLarge),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Manage when customers can reach you.',
+                      style: text.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (availability != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: dotColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          badgeLabel,
+                          style: text.labelSmall?.copyWith(
+                            color: badgeFg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
+          const SizedBox(height: 20),
           if (availability == null && _busy)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
           if (availability != null) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Chip(
-                avatar: Icon(
-                  _error != null
-                      ? Icons.info_outline
-                      : switch (availability.status) {
-                          'available' => Icons.check_circle_outline,
-                          'busy' => Icons.schedule,
-                          'online' => Icons.check_circle_outline,
-                          _ => Icons.pause_circle_outline,
-                        },
-                  size: 18,
-                ),
-                label: Text(
-                  _error == null
-                      ? switch (availability.status) {
-                          'available' => 'Available',
-                          'busy' => 'Busy',
-                          'online' => 'Online · No services enabled',
-                          _ => 'Offline',
-                        }
-                      : 'Status unavailable',
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isOnline
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isOnline ? colors.primary : colors.outlineVariant,
                 ),
               ),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Go online'),
-              subtitle: !availability.canGoOnline
-                  ? const Text(
-                      'Age verification is required before you can go online.',
-                    )
-                  : const Text(
-                      'Presence stays active while Connecto is in the foreground.',
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Accepting sessions',
+                          style: text.titleMedium?.copyWith(
+                            color: isOnline
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          !availability.canGoOnline
+                              ? 'Age verification is required before you can go online.'
+                              : isOnline
+                              ? 'Customers can see you in Discover while Connecto is open.'
+                              : 'Presence stays active while Connecto is in the foreground.',
+                          style: text.bodySmall?.copyWith(
+                            color: isOnline
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-              value: availability.online && availability.canGoOnline,
-              onChanged: _busy || !availability.canGoOnline
-                  ? null
-                  : (value) => _refresh(changes: {'online': value}),
+                  ),
+                  const SizedBox(width: 12),
+                  Switch(
+                    value: isOnline,
+                    onChanged: _busy || !availability.canGoOnline
+                        ? null
+                        : (value) => _refresh(changes: {'online': value}),
+                  ),
+                ],
+              ),
             ),
-            const Divider(),
-            Text('Services', style: Theme.of(context).textTheme.titleMedium),
-            for (final (label, icon, key, enabled) in [
-              (
-                'Chat',
-                Icons.chat_bubble_outline,
-                'chatEnabled',
-                availability.chat,
+            const SizedBox(height: 24),
+            Text(
+              'Service availability',
+              style: text.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
-              (
-                'Audio calls',
-                Icons.call_outlined,
-                'audioEnabled',
-                availability.audio,
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
               ),
-              (
-                'Video calls',
-                Icons.videocam_outlined,
-                'videoEnabled',
-                availability.video,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final (index, label, icon, key, enabled) in [
+                    (
+                      0,
+                      'Chat',
+                      Icons.chat_bubble_outline,
+                      'chatEnabled',
+                      availability.chat,
+                    ),
+                    (
+                      1,
+                      'Audio calls',
+                      Icons.call_outlined,
+                      'audioEnabled',
+                      availability.audio,
+                    ),
+                    (
+                      2,
+                      'Video calls',
+                      Icons.videocam_outlined,
+                      'videoEnabled',
+                      availability.video,
+                    ),
+                  ]) ...[
+                    if (index > 0)
+                      Divider(height: 1, color: colors.outlineVariant),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      secondary: Icon(
+                        icon,
+                        color: enabled
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        label,
+                        style: text.labelLarge?.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      subtitle: Text(
+                        enabled ? 'Enabled' : 'Off',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      value: enabled,
+                      onChanged: _busy
+                          ? null
+                          : (value) => _refresh(changes: {key: value}),
+                    ),
+                  ],
+                ],
               ),
-            ])
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: Icon(icon),
-                title: Text(label),
-                value: enabled,
-                onChanged: _busy
-                    ? null
-                    : (value) => _refresh(changes: {key: value}),
-              ),
+            ),
           ],
           if (_error case final error?) ...[
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(16),
               ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _refresh(heartbeat: _foreground),
-                child: const Text('Refresh status'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: text.bodyMedium?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _refresh(heartbeat: _foreground),
+                      child: const Text('Refresh status'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ],
+      ),
       ),
     );
   }

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../design/connecto_theme.dart';
+import '../design/host_portrait.dart';
 import '../design/money.dart';
 
 import 'package:http/http.dart' as http;
@@ -18,11 +18,13 @@ class HostDetailScreen extends StatefulWidget {
     required this.token,
     required this.hostId,
     required this.account,
+    this.avatarUrl,
     super.key,
   });
 
   final String token;
   final String hostId;
+  final String? avatarUrl;
   final SignedInAccount account;
 
   @override
@@ -200,10 +202,40 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                ScreenIntro(
-                  icon: Icons.person_outline,
-                  title: host.name,
-                  description: host.location.isEmpty ? null : host.location,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        HostPortrait(
+                          name: host.name,
+                          avatarUrl: widget.avatarUrl,
+                          size: 72,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                host.name,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall,
+                              ),
+                              if (host.location.isNotEmpty) Text(host.location),
+                              const SizedBox(height: 4),
+                              Text(
+                                details.availableServices.isEmpty
+                                    ? 'Currently unavailable'
+                                    : 'Available now',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 if (host.languages.isNotEmpty) Text(host.languages.join(' · ')),
                 if (details.categories.isNotEmpty)
@@ -229,7 +261,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                     label: const Text('Chat'),
                   ),
                 Text(
-                  'Approved rates',
+                  'Start a conversation',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 if (details.rates.isEmpty)

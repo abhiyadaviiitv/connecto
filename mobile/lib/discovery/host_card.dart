@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_client.dart';
 import '../design/money.dart';
+import '../design/host_portrait.dart';
 
 class DiscoveryHostCard extends StatelessWidget {
   const DiscoveryHostCard({
@@ -37,7 +38,7 @@ class DiscoveryHostCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _avatar(colors),
+                  HostPortrait(name: host.name, avatarUrl: host.avatarUrl),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(
@@ -71,7 +72,7 @@ class DiscoveryHostCard extends StatelessWidget {
                       status,
                       icon: Icons.circle,
                       color: host.status == 'available'
-                          ? colors.tertiaryContainer
+                          ? const Color(0xFFC2FFD2)
                           : colors.surfaceContainerHighest,
                     ),
                   if (host.featured)
@@ -127,38 +128,6 @@ class DiscoveryHostCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _avatar(ColorScheme colors) {
-    final url = Uri.tryParse(host.avatarUrl ?? '');
-    final name = host.name.trim();
-    final placeholder = ColoredBox(
-      color: colors.secondaryContainer,
-      child: Center(
-        child: name.isEmpty
-            ? Icon(Icons.person_outline, color: colors.onSecondaryContainer)
-            : Text(
-                name.characters.first.toUpperCase(),
-                style: TextStyle(
-                  color: colors.onSecondaryContainer,
-                  fontSize: 24,
-                ),
-              ),
-      ),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox.square(
-        dimension: 64,
-        child: url?.scheme == 'https'
-            ? Image.network(
-                url.toString(),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => placeholder,
-              )
-            : placeholder,
       ),
     );
   }

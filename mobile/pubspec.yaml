@@ -29,6 +29,8 @@ dependencies:
 flutter:
   uses-material-design: true
   default-flavor: brandA
+  assets:
+    - assets/stitch/connecto-mark.png
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:

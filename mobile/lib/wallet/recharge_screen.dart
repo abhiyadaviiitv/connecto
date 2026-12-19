@@ -444,11 +444,38 @@ class _RechargeScreenState extends State<RechargeScreen> {
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text(
-                _inr(data.total),
-                style: Theme.of(context).textTheme.headlineMedium,
+              Card(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total available balance'),
+                      const SizedBox(height: 4),
+                      Text(
+                        _inr(data.total),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimaryContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 8,
+                        children: [
+                          Text('Paid balance: ${_inr(data.paid)}'),
+                          Text('Bonus balance: ${_inr(data.promo)}'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              Text('Paid ${_inr(data.paid)} · Bonus ${_inr(data.promo)}'),
               const SizedBox(height: 24),
               Text(
                 'Recharge packages',

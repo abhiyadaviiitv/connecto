@@ -117,98 +117,190 @@ class _CustomerSettingsState extends State<CustomerSettings>
   @override
   Widget build(BuildContext context) {
     final preferences = _preferences;
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: Text(_text(PrivacyText.settings))),
-      body: SafeArea(
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+        child: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            ScreenIntro(
-              icon: Icons.manage_accounts_outlined,
-              title: _text(PrivacyText.preferences),
-            ),
-            if (widget.showProfile)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: Text(_text(PrivacyText.editProfile)),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        ProfileScreen(token: widget.token, host: false),
-                  ),
-                ),
-              ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.privacy_tip_outlined),
-              title: Text(_text(PrivacyText.title)),
-              onTap: () async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PrivacyScreen()),
-                );
-                if (mounted) await _loadLocale();
-              },
-            ),
-            const Divider(),
             Text(
-              _text(PrivacyText.notifications),
-              style: Theme.of(context).textTheme.titleLarge,
+              _text(PrivacyText.preferences),
+              style: text.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            if (_android) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Android notification permission'),
-                subtitle: Text(
-                  _permission?.isGranted == true
-                      ? 'Allowed'
-                      : _permission == null
-                      ? 'Permission status unavailable'
-                      : 'Not allowed',
-                ),
-                trailing: _permission?.isGranted == true
-                    ? null
-                    : TextButton(
-                        onPressed: _checkingPermission
-                            ? null
-                            : _permission?.isPermanentlyDenied == true
-                            ? openAppSettings
-                            : () => _checkPermission(request: true),
-                        child: Text(
-                          _permission?.isPermanentlyDenied == true
-                              ? 'Open settings'
-                              : 'Allow',
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  if (widget.showProfile) ...[
+                    ListTile(
+                      leading: Icon(Icons.person_outline, color: colors.primary),
+                      title: Text(_text(PrivacyText.editProfile)),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              ProfileScreen(token: widget.token, host: false),
                         ),
                       ),
+                    ),
+                    Divider(height: 1, color: colors.outlineVariant),
+                  ],
+                  ListTile(
+                    leading: Icon(
+                      Icons.privacy_tip_outlined,
+                      color: colors.primary,
+                    ),
+                    title: Text(_text(PrivacyText.title)),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const PrivacyScreen(),
+                        ),
+                      );
+                      if (mounted) await _loadLocale();
+                    },
+                  ),
+                ],
               ),
-              if (_permissionError case final error?) Text(error),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              _text(PrivacyText.notifications),
+              style: text.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  if (_android) ...[
+                    ListTile(
+                      title: const Text('Android notification permission'),
+                      subtitle: Text(
+                        _permission?.isGranted == true
+                            ? 'Allowed'
+                            : _permission == null
+                            ? 'Permission status unavailable'
+                            : 'Not allowed',
+                      ),
+                      trailing: _permission?.isGranted == true
+                          ? null
+                          : TextButton(
+                              onPressed: _checkingPermission
+                                  ? null
+                                  : _permission?.isPermanentlyDenied == true
+                                  ? openAppSettings
+                                  : () => _checkPermission(request: true),
+                              child: Text(
+                                _permission?.isPermanentlyDenied == true
+                                    ? 'Open settings'
+                                    : 'Allow',
+                              ),
+                            ),
+                    ),
+                    if (_permissionError case final error?)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(
+                          error,
+                          style: text.bodySmall?.copyWith(color: colors.error),
+                        ),
+                      ),
+                    if (preferences != null)
+                      Divider(height: 1, color: colors.outlineVariant),
+                  ],
+                  if (preferences != null)
+                    for (final (i, label, key, value) in [
+                      (0, PrivacyText.calls, 'calls', preferences.calls),
+                      (
+                        1,
+                        PrivacyText.messages,
+                        'messages',
+                        preferences.messages,
+                      ),
+                      (
+                        2,
+                        PrivacyText.promotions,
+                        'promotions',
+                        preferences.promotions,
+                      ),
+                    ]) ...[
+                      if (i > 0)
+                        Divider(height: 1, color: colors.outlineVariant),
+                      SwitchListTile(
+                        title: Text(_text(label)),
+                        value: value,
+                        onChanged: _saving
+                            ? null
+                            : (enabled) => _load(changes: {key: enabled}),
+                      ),
+                    ],
+                ],
+              ),
+            ),
+            if (_saving) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
             ],
-            if (preferences != null)
-              for (final (label, key, value) in [
-                (PrivacyText.calls, 'calls', preferences.calls),
-                (PrivacyText.messages, 'messages', preferences.messages),
-                (PrivacyText.promotions, 'promotions', preferences.promotions),
-              ])
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(_text(label)),
-                  value: value,
-                  onChanged: _saving
-                      ? null
-                      : (enabled) => _load(changes: {key: enabled}),
-                ),
-            if (_saving) const LinearProgressIndicator(),
             if (_error case final error?) ...[
-              Semantics(liveRegion: true, child: Text(error)),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: _saving ? null : _load,
-                  child: const Text('Reload preferences'),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _saving ? null : _load,
+                      child: const Text('Reload preferences'),
+                    ),
+                  ],
                 ),
               ),
             ],
           ],
+        ),
         ),
       ),
     );

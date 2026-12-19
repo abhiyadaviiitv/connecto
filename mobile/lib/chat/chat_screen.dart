@@ -128,16 +128,52 @@ class _ChatInboxState extends State<ChatInbox> {
                   );
                 }
                 final chats = snapshot.data ?? [];
-                if (chats.isEmpty) return const Text('No conversations yet.');
-                return Column(
-                  children: [
-                    for (final chat in chats)
-                      ListTile(
-                        leading: const Icon(Icons.chat_bubble_outline),
-                        title: Text(chat.peerDisplayName),
-                        onTap: _opening ? null : () => _open(() async => chat),
+                if (chats.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                  ],
+                      child: const Text('No conversations yet.'),
+                    ),
+                  );
+                }
+                final colors = Theme.of(context).colorScheme;
+                return Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final (i, chat) in chats.indexed) ...[
+                        if (i > 0)
+                          Divider(height: 1, color: colors.outlineVariant),
+                        ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: colors.primaryContainer,
+                            child: Icon(
+                              Icons.chat_bubble_outline,
+                              color: colors.onPrimaryContainer,
+                              size: 18,
+                            ),
+                          ),
+                          title: Text(chat.peerDisplayName),
+                          trailing: Icon(
+                            Icons.chevron_right,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          onTap: _opening ? null : () => _open(() async => chat),
+                        ),
+                      ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -409,10 +445,21 @@ class _ChatThreadState extends State<ChatThread> {
             if (_loading && !_started) const LinearProgressIndicator(),
             if (_error case final error?)
               Padding(
-                padding: const EdgeInsets.all(12),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(error, style: TextStyle(color: colors.error)),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(color: colors.onErrorContainer),
+                    ),
+                  ),
                 ),
               ),
             Expanded(

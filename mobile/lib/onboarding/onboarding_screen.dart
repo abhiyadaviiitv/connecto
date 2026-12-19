@@ -162,16 +162,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           setState(() => _accountType = selection.single)
                     : null,
               ),
-              if (_accountType == OnboardingAccountType.host)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    'Host applications require administrator approval.',
+              if (_accountType == OnboardingAccountType.host) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Host applications require administrator approval.',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ],
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Wrap(
+                  spacing: 4,
                   children: [
                     TextButton(
                       onPressed: widget.openTerms,
@@ -188,50 +213,84 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ],
                 ),
               ),
-              CheckboxListTile(
-                title: Text(
-                  development
-                      ? 'I agree to the Terms of Service'
-                      : 'I accept the Terms of Service',
-                ),
-                value: _termsAccepted,
-                onChanged: editable
-                    ? (value) => setState(() => _termsAccepted = value == true)
-                    : null,
-              ),
-              CheckboxListTile(
-                title: Text(
-                  development
-                      ? 'I acknowledge the Privacy Notice'
-                      : 'I acknowledge and accept the Privacy Policy',
-                ),
-                value: _privacyAccepted,
-                onChanged: editable
-                    ? (value) =>
-                          setState(() => _privacyAccepted = value == true)
-                    : null,
-              ),
-              if (!development)
-                CheckboxListTile(
-                  title: const Text(
-                    'I consent to the personal information processing described in the Privacy Policy',
+              Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-                  value: _processingAccepted,
-                  onChanged: editable
-                      ? (value) =>
-                            setState(() => _processingAccepted = value == true)
-                      : null,
                 ),
-              if (_error case final error?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    CheckboxListTile(
+                      title: Text(
+                        development
+                            ? 'I agree to the Terms of Service'
+                            : 'I accept the Terms of Service',
+                      ),
+                      value: _termsAccepted,
+                      onChanged: editable
+                          ? (value) =>
+                                setState(() => _termsAccepted = value == true)
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    CheckboxListTile(
+                      title: Text(
+                        development
+                            ? 'I acknowledge the Privacy Notice'
+                            : 'I acknowledge and accept the Privacy Policy',
+                      ),
+                      value: _privacyAccepted,
+                      onChanged: editable
+                          ? (value) =>
+                                setState(() => _privacyAccepted = value == true)
+                          : null,
+                    ),
+                    if (!development) ...[
+                      Divider(
+                        height: 1,
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                      CheckboxListTile(
+                        title: const Text(
+                          'I consent to the personal information processing described in the Privacy Policy',
+                        ),
+                        value: _processingAccepted,
+                        onChanged: editable
+                            ? (value) => setState(
+                                () => _processingAccepted = value == true,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
                     ),
                   ),
                 ),
+              ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: editable ? _submit : null,

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../design/connecto_theme.dart';
-
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -76,6 +74,11 @@ class _CustomerHomeState extends State<CustomerHome> {
       builder: (_) => HostFilters(options: _options, current: _filters),
     );
     if (!mounted || filters == null) return;
+    await _applyFilters(filters);
+  }
+
+  Future<void> _applyFilters(Map<String, String> filters) async {
+    if (_loading) return;
     setState(() {
       _filters = filters;
       _hosts.clear();
@@ -99,21 +102,49 @@ class _CustomerHomeState extends State<CustomerHome> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          const ScreenIntro(
-            icon: Icons.forum_outlined,
-            title: 'Discover hosts',
-            description:
-                'Explore hosts by language, interests, or availability.',
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _loading ? null : _openFilters,
-              icon: const Icon(Icons.tune),
-              label: Text(
-                _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _openFilters,
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text(
+                  _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
+                ),
               ),
-            ),
+              FilterChip(
+                label: const Text('Available now'),
+                selected: _filters['availableOnly'] == 'true',
+                onSelected: _loading
+                    ? null
+                    : (selected) {
+                        final filters = Map.of(_filters);
+                        if (selected) {
+                          filters['availableOnly'] = 'true';
+                        } else {
+                          filters.remove('availableOnly');
+                        }
+                        _applyFilters(filters);
+                      },
+              ),
+              for (final item in _options.languages.entries.take(4))
+                FilterChip(
+                  label: Text(item.value),
+                  selected: _filters['languageId'] == item.key,
+                  onSelected: _loading
+                      ? null
+                      : (selected) {
+                          final filters = Map.of(_filters);
+                          if (selected) {
+                            filters['languageId'] = item.key;
+                          } else {
+                            filters.remove('languageId');
+                          }
+                          _applyFilters(filters);
+                        },
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           if (!_loading && _error == null && _hosts.isEmpty)
@@ -134,8 +165,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                     ? null
                     : TextButton(
                         onPressed: () {
-                          setState(() => _filters = const {});
-                          _load(1);
+                          _applyFilters(const {});
                         },
                         child: const Text('Clear'),
                       ),

@@ -1,7 +1,46 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 ThemeData connectoTheme(Color seed) {
-  final colors = ColorScheme.fromSeed(seedColor: seed);
+  final (primary, container, onContainer) = switch (seed.toARGB32()) {
+    0xFFBA3563 => (
+      const Color(0xFFAD2A59),
+      const Color(0xFFFFD9E0),
+      const Color(0xFF3F0019),
+    ),
+    0xFF13766F => (
+      const Color(0xFF006A64),
+      const Color(0xFF9DF2E8),
+      const Color(0xFF00201E),
+    ),
+    _ => (
+      const Color(0xFF153DB6),
+      const Color(0xFFDDE1FF),
+      const Color(0xFF001454),
+    ),
+  };
+  final colors = ColorScheme.fromSeed(seedColor: seed).copyWith(
+    primary: primary,
+    onPrimary: Colors.white,
+    primaryContainer: container,
+    onPrimaryContainer: onContainer,
+    secondary: const Color(0xFF006A64),
+    onSecondary: Colors.white,
+    secondaryContainer: const Color(0xFF9DF2E8),
+    onSecondaryContainer: const Color(0xFF00201E),
+    surface: const Color(0xFFF9F9FF),
+    surfaceBright: Colors.white,
+    surfaceContainerLowest: Colors.white,
+    surfaceContainerLow: const Color(0xFFF0F3FF),
+    surfaceContainer: const Color(0xFFEAEDF9),
+    surfaceContainerHigh: const Color(0xFFE5E8F4),
+    surfaceContainerHighest: const Color(0xFFDFE2EE),
+    onSurface: const Color(0xFF171C24),
+    onSurfaceVariant: const Color(0xFF444654),
+    outline: const Color(0xFF747685),
+    outlineVariant: const Color(0xFFC4C5D6),
+  );
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
   final radius = BorderRadius.circular(18);
   final shape = RoundedRectangleBorder(borderRadius: radius);
@@ -10,24 +49,39 @@ ThemeData connectoTheme(Color seed) {
     shape: WidgetStatePropertyAll(shape),
   );
   return base.copyWith(
-    scaffoldBackgroundColor: Color.alphaBlend(
-      seed.withValues(alpha: 0.055),
-      colors.surface,
-    ),
+    scaffoldBackgroundColor: colors.surface,
     textTheme: base.textTheme.copyWith(
+      displaySmall: base.textTheme.displaySmall?.copyWith(
+        fontFamily: 'serif',
+        fontSize: 32,
+        height: 1.2,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.4,
+        color: colors.onSurface,
+      ),
       headlineLarge: base.textTheme.headlineLarge?.copyWith(
         fontWeight: FontWeight.w800,
         letterSpacing: -1.1,
+        color: colors.onSurface,
       ),
       headlineSmall: base.textTheme.headlineSmall?.copyWith(
         fontWeight: FontWeight.w700,
         letterSpacing: -.5,
+        color: colors.onSurface,
       ),
       titleLarge: base.textTheme.titleLarge?.copyWith(
         fontWeight: FontWeight.w700,
+        color: colors.onSurface,
+      ),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        height: 1.43,
+        color: colors.onSurface,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
       titleMedium: base.textTheme.titleMedium?.copyWith(
         fontWeight: FontWeight.w700,
+        color: colors.onSurface,
       ),
     ),
     appBarTheme: AppBarTheme(
@@ -52,7 +106,7 @@ ThemeData connectoTheme(Color seed) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.surface,
+      fillColor: colors.surfaceContainerLowest,
       border: OutlineInputBorder(borderRadius: radius),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
@@ -64,8 +118,27 @@ ThemeData connectoTheme(Color seed) {
     outlinedButtonTheme: OutlinedButtonThemeData(style: control),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
-      indicatorColor: colors.secondaryContainer,
+      indicatorColor: colors.primaryContainer,
       height: 72,
+      labelTextStyle: const WidgetStatePropertyAll(
+        TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surfaceContainerLowest,
+      shape: shape,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surfaceContainerLowest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: colors.surfaceContainerLow,
+      selectedColor: colors.primaryContainer,
+      side: BorderSide(color: colors.outlineVariant),
+      shape: const StadiumBorder(),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -96,17 +169,7 @@ class ScreenIntro extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            colors: [
-              colors.primaryContainer,
-              Color.alphaBlend(
-                colors.tertiary.withValues(alpha: .10),
-                colors.surfaceBright,
-              ),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: colors.surfaceContainerLow,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,12 +207,8 @@ class ScreenIntro extends StatelessWidget {
   }
 }
 
-LinearGradient profileBackdrop(ColorScheme colors) => LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [
-    Color.alphaBlend(const Color(0x24EF8AA9), colors.surfaceBright),
-    colors.surfaceBright,
-    Color.alphaBlend(const Color(0x305778F6), colors.surfaceBright),
-  ],
+LinearGradient profileBackdrop(ColorScheme colors) => const LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFFFCE7EF), Color(0xFFF4EEFA), Color(0xFFE8F0FE)],
 );

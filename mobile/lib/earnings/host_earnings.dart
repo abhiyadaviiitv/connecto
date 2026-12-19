@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/native_providers.dart';
-import '../design/connecto_theme.dart';
 import '../design/money.dart';
 
 import 'earnings_api.dart';
@@ -94,108 +93,296 @@ class _HostEarningsState extends State<HostEarnings>
           return const Center(child: CircularProgressIndicator());
         }
         final refreshing = snapshot.connectionState == ConnectionState.waiting;
+        final colors = Theme.of(context).colorScheme;
+        final text = Theme.of(context).textTheme;
+        final canWithdraw =
+            !refreshing &&
+            data.payoutAccounts.isNotEmpty &&
+            data.availablePaise >=
+                (widget.live ? 1 : MockEarningsApi.minimumPaise);
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            const ScreenIntro(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'Host earnings',
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Earnings', style: text.titleLarge),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.live
+                            ? 'Available balance, statement, and payouts.'
+                            : 'Demo earnings. Balances reset when you leave.',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.live)
+                  IconButton(
+                    tooltip: 'Refresh earnings',
+                    onPressed: refreshing ? null : _refresh,
+                    icon: const Icon(Icons.refresh),
+                  ),
+              ],
             ),
-            if (refreshing)
+            const SizedBox(height: 16),
+            if (refreshing) ...[
               const LinearProgressIndicator(
                 semanticsLabel: 'Updating earnings',
               ),
-            if (!widget.live)
-              const Text(
-                'Demo earnings. Balances reset when you leave the host account.',
+              const SizedBox(height: 12),
+            ],
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
               ),
-            Card(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ListTile(
-                    title: const Text('Available to withdraw'),
-                    subtitle: Text(formatPaise(data.availablePaise)),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Available to withdraw',
+                              style: text.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatPaise(data.availablePaise),
+                              style: text.headlineLarge?.copyWith(
+                                color: colors.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: !canWithdraw
+                            ? null
+                            : () async {
+                                final submitted = await Navigator.of(context)
+                                    .push<WithdrawalRequest>(
+                                      MaterialPageRoute(
+                                        builder: (_) => _WithdrawalScreen(
+                                          api: _api,
+                                          liveApi: widget.live
+                                              ? _liveApi
+                                              : null,
+                                          payoutAccounts: data.payoutAccounts,
+                                          availablePaise: data.availablePaise,
+                                        ),
+                                      ),
+                                    );
+                                if (mounted && submitted != null) {
+                                  _refresh();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${formatPaise(submitted.amountPaise)} withdrawal pending review.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: const Text('Withdraw'),
+                      ),
+                    ],
                   ),
-                  ListTile(
-                    title: const Text('Held for withdrawals'),
-                    subtitle: Text(formatPaise(data.heldPaise)),
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: colors.outlineVariant),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Held / Pending clearance',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        formatPaise(data.heldPaise),
+                        style: text.labelLarge?.copyWith(
+                          color: colors.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            FilledButton(
-              onPressed:
-                  refreshing ||
-                      data.payoutAccounts.isEmpty ||
-                      data.availablePaise <
-                          (widget.live ? 1 : MockEarningsApi.minimumPaise)
-                  ? null
-                  : () async {
-                      final submitted = await Navigator.of(context)
-                          .push<WithdrawalRequest>(
-                            MaterialPageRoute(
-                              builder: (_) => _WithdrawalScreen(
-                                api: _api,
-                                liveApi: widget.live ? _liveApi : null,
-                                payoutAccounts: data.payoutAccounts,
-                                availablePaise: data.availablePaise,
-                              ),
-                            ),
-                          );
-                      if (mounted && submitted != null) {
-                        _refresh();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${formatPaise(submitted.amountPaise)} withdrawal pending review.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-              child: const Text('Request withdrawal'),
-            ),
-            const SizedBox(height: 16),
-            if (widget.live && data.payoutAccounts.isEmpty)
-              const ListTile(
-                title: Text(
-                  'An approved payout method is required to withdraw.',
+            if (widget.live && data.payoutAccounts.isEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFDBCA),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      color: Color(0xFF9B4500),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'An approved payout method is required to withdraw.',
+                        style: text.bodySmall?.copyWith(
+                          color: const Color(0xFF331200),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
             if (widget.live) ...[
-              TextButton(
-                onPressed: refreshing ? null : _refresh,
-                child: const Text('Refresh earnings'),
-              ),
+              const SizedBox(height: 24),
               Text(
                 'Earnings statement',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (data.entries.isEmpty)
-                const ListTile(title: Text('No session earnings yet')),
-              for (final entry in data.entries)
-                ListTile(
-                  title: Text(entry.reason),
-                  trailing: Text(formatPaise(entry.amountPaise)),
+                style: text.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: data.entries.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          'No session earnings yet',
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          for (final (i, entry) in data.entries.indexed) ...[
+                            if (i > 0)
+                              Divider(height: 1, color: colors.outlineVariant),
+                            ListTile(
+                              title: Text(entry.reason, style: text.bodyMedium),
+                              trailing: Text(
+                                formatPaise(entry.amountPaise),
+                                style: text.labelLarge?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
             ],
-            Text('Withdrawals', style: Theme.of(context).textTheme.titleLarge),
-            if (data.requests.isEmpty)
-              const ListTile(title: Text('No withdrawal requests yet')),
-            for (final request in data.requests)
-              ListTile(
-                title: Text(formatPaise(request.amountPaise)),
-                subtitle: Text(
-                  MaterialLocalizations.of(context)
-                      .formatShortDate(request.requestedAt),
-                ),
-                trailing: Chip(
-                  label: Text(
-                    request.status[0].toUpperCase() +
-                        request.status.substring(1),
-                  ),
-                ),
+            const SizedBox(height: 24),
+            Text(
+              'Withdrawals',
+              style: text.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: data.requests.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No withdrawal requests yet',
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (final (i, request) in data.requests.indexed) ...[
+                          if (i > 0)
+                            Divider(height: 1, color: colors.outlineVariant),
+                          ListTile(
+                            title: Text(
+                              formatPaise(request.amountPaise),
+                              style: text.titleMedium?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            subtitle: Text(
+                              MaterialLocalizations.of(context)
+                                  .formatShortDate(request.requestedAt),
+                              style: text.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            trailing: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: switch (request.status) {
+                                  'paid' => const Color(0xFFC2FFD2),
+                                  'rejected' => colors.errorContainer,
+                                  _ => const Color(0xFFFFDBCA),
+                                },
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                request.status[0].toUpperCase() +
+                                    request.status.substring(1),
+                                style: text.labelSmall?.copyWith(
+                                  color: switch (request.status) {
+                                    'paid' => const Color(0xFF00210F),
+                                    'rejected' => colors.onErrorContainer,
+                                    _ => const Color(0xFF331200),
+                                  },
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
           ],
         );
       },

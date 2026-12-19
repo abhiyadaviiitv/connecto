@@ -12,7 +12,11 @@ void main() {
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     expect(find.text('Video track test'), findsNothing);
     final customer = find.text('Customer preview');
-    await tester.ensureVisible(customer);
+    await tester.scrollUntilVisible(
+      customer,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(customer);
     await tester.pumpAndSettle();
     expect(find.text('Home preview'), findsOneWidget);
@@ -24,12 +28,21 @@ void main() {
 
   testWidgets('Connecto opens sign-in and account creation', (tester) async {
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
-    await tester.tap(find.text('Sign in or create an account'));
     await tester.pumpAndSettle();
 
     expect(find.text('Video track test'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Email'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Create an account'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
 
@@ -47,10 +60,19 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
-    await tester.tap(find.text('Sign in or create an account'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('Sign in with Google'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Sign in with Google'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Sign in with phone'),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Sign in with phone'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send code'));

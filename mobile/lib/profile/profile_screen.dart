@@ -247,14 +247,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ),
-        if (!widget.host)
-          Card(
-            color: theme.colorScheme.primaryContainer,
+        if (!widget.host) ...[
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.25),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
-              leading: const Icon(Icons.workspace_premium_outlined),
-              title: const Text('Become an Expert'),
-              subtitle: const Text('Apply to host or check your application.'),
-              trailing: const Icon(Icons.chevron_right),
+              leading: Icon(
+                Icons.workspace_premium_outlined,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
+              title: Text(
+                'Become an Expert',
+                style: TextStyle(
+                  color: theme.colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'Apply to host or check your application.',
+                style: TextStyle(
+                  color: theme.colorScheme.onPrimaryContainer.withValues(
+                    alpha: 0.85,
+                  ),
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
               onTap: () => _open(
                 HostApplicationScreen(
                   initialName: _name.text,
@@ -266,35 +293,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
-        if (!widget.host) ...[
-          _shortcut(Icons.history, 'Recent calls', const RecentCalls()),
-          _shortcut(
-            Icons.account_balance_wallet_outlined,
-            'Wallet and transactions',
-            const RechargeScreen(),
-          ),
-          _shortcut(
-            Icons.settings_outlined,
-            'Settings',
-            CustomerSettings(token: widget.token, showProfile: false),
-          ),
         ],
-        _shortcut(
-          Icons.privacy_tip_outlined,
-          'Language and privacy',
-          const PrivacyScreen(),
+        const SizedBox(height: 16),
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (!widget.host) ...[
+                _shortcutTile(Icons.history, 'Recent calls', const RecentCalls()),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                _shortcutTile(
+                  Icons.account_balance_wallet_outlined,
+                  'Wallet and transactions',
+                  const RechargeScreen(),
+                ),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                _shortcutTile(
+                  Icons.settings_outlined,
+                  'Settings',
+                  CustomerSettings(token: widget.token, showProfile: false),
+                ),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+              ],
+              _shortcutTile(
+                Icons.privacy_tip_outlined,
+                'Language and privacy',
+                const PrivacyScreen(),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _shortcut(IconData icon, String label, Widget screen) => Card(
-    child: ListTile(
-      leading: Icon(icon),
-      title: Text(label),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => _open(screen),
+  Widget _shortcutTile(IconData icon, String label, Widget screen) => ListTile(
+    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+    title: Text(label),
+    trailing: Icon(
+      Icons.chevron_right,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
+    onTap: () => _open(screen),
   );
 
   String? _validateLocation(String? value, TextEditingController other) {
