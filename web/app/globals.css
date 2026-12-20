@@ -1,12 +1,16 @@
 :root {
-  --ink: #0b1c30;
-  --muted: #46546a;
-  --canvas: #f8f9ff;
-  --paper: #fff;
-  --line: #dce2ed;
-  --accent: #00288e;
-  --accent-hover: #003ab5;
-  --accent-soft: #edf2ff;
+  --ink: #101b3a;
+  --muted: #4b5675;
+  --canvas: #f5f7ff;
+  --paper: #ffffff;
+  --line: #dce2f2;
+  --accent: #4778f5;
+  --accent-hover: #3160db;
+  --accent-soft: #e7ebff;
+  --navy: #101b3a;
+  --navy-hover: #1b2a52;
+  --navy-text: #dce3f7;
+  --navy-muted: #9aa7cc;
   color: var(--ink);
   background: var(--canvas);
   font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
@@ -42,8 +46,8 @@ button:disabled { cursor: default; opacity: .55; }
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--paper);
-  border-right: 1px solid var(--line);
+  background: var(--navy);
+  border-right: 1px solid #1b2a52;
   padding: 1rem .75rem;
 }
 .admin-brand { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; }
@@ -51,24 +55,24 @@ button:disabled { cursor: default; opacity: .55; }
   display: grid; place-items: center; width: 2rem; height: 2rem;
   border-radius: .55rem; background: var(--accent); color: white; flex: none;
 }
-.admin-brand-link { color: var(--ink); text-decoration: none; margin: 0 .45rem 1.25rem; min-height: 2rem; }
+.admin-brand-link { color: #ffffff; text-decoration: none; margin: 0 .45rem 1.25rem; min-height: 2rem; }
 .admin-sidebar nav { display: grid; gap: 1.15rem; }
 .admin-nav-group { display: grid; gap: .22rem; }
 .admin-nav-group p {
-  margin: 0 .7rem .2rem; color: var(--muted);
+  margin: 0 .7rem .2rem; color: var(--navy-muted);
   text-transform: uppercase; letter-spacing: .075em; font-size: .6875rem; font-weight: 700;
 }
 .admin-nav-group a {
   display: flex; align-items: center; gap: .65rem; min-height: 2.6rem;
-  padding: .55rem .7rem; border-radius: .5rem; color: var(--muted);
+  padding: .55rem .7rem; border-radius: .55rem; color: var(--navy-text);
   font-weight: 550; font-size: .875rem; text-decoration: none;
 }
-.admin-nav-group a:hover { background: #f2f5fb; color: var(--ink); }
-.admin-nav-group a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.admin-nav-group a:hover { background: var(--navy-hover); color: #ffffff; }
+.admin-nav-group a[aria-current="page"] { background: var(--accent); color: #ffffff; font-weight: 700; }
 .admin-shell svg, .admin-auth svg { width: 1.125rem; height: 1.125rem; flex: none; }
 .admin-sidebar-footer {
   display: flex; gap: .65rem; align-items: center; margin-top: auto; padding: 1rem .7rem .3rem;
-  color: var(--muted); font-size: .8125rem; white-space: nowrap;
+  color: var(--navy-muted); font-size: .8125rem; white-space: nowrap;
 }
 .admin-shell[data-collapsed="true"] :is(.admin-brand-title, .admin-nav-group p, .admin-nav-group a span, .admin-sidebar-footer span) {
   position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);

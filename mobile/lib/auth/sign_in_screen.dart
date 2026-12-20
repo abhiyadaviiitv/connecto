@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../design/connecto_theme.dart';
 import '../notifications/device_notifications.dart';
 import '../onboarding/onboarding_screen.dart';
 import 'auth_client.dart';
@@ -192,120 +193,185 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     final action = _creatingAccount ? 'Create account' : 'Sign in';
     final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: widget.header == null ? AppBar(title: Text(action)) : null,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Form(
-              key: _form,
-              child: AutofillGroup(
-                child: ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    if (widget.header case final header?) ...[
-                      header,
-                      const SizedBox(height: 20),
-                    ],
-                    if (!_creatingAccount && NativeProviders.available) ...[
-                      OutlinedButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _externalSignIn(phone: true),
-                        icon: const Icon(Icons.phone_android),
-                        label: const Text('Sign in with phone'),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Text(
-                      _creatingAccount
-                          ? 'Create an email account'
-                          : 'Sign in with email',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _email,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.mail_outline),
-                      ),
-                      validator: (value) => (value ?? '').trim().contains('@')
-                          ? null
-                          : 'Enter your email.',
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: true,
-                      autofillHints: [
-                        _creatingAccount
-                            ? AutofillHints.newPassword
-                            : AutofillHints.password,
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Form(
+                key: _form,
+                child: AutofillGroup(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                    children: [
+                      if (widget.header case final header?) ...[
+                        header,
+                        const SizedBox(height: 20),
                       ],
-                      decoration: const InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: Icon(Icons.lock_outline),
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: colors.primary.withValues(alpha: 0.06),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!_creatingAccount &&
+                                NativeProviders.available) ...[
+                              FilledButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _externalSignIn(phone: true),
+                                icon: const Icon(Icons.phone_android),
+                                label: const Text('Continue with phone (OTP)'),
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Divider(
+                                      color: colors.outlineVariant,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      'or with email',
+                                      style: text.bodySmall?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Divider(
+                                      color: colors.outlineVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            Text(
+                              _creatingAccount
+                                  ? 'Create an email account'
+                                  : 'Sign in with email',
+                              style: text.titleMedium?.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _email,
+                              enabled: !_busy,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                                prefixIcon: Icon(Icons.mail_outline),
+                              ),
+                              validator: (value) =>
+                                  (value ?? '').trim().contains('@')
+                                  ? null
+                                  : 'Enter your email.',
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _password,
+                              enabled: !_busy,
+                              obscureText: true,
+                              autofillHints: [
+                                _creatingAccount
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: Icon(Icons.lock_outline),
+                              ),
+                              onFieldSubmitted: (_) => _submit(),
+                              validator: (value) =>
+                                  (value ?? '').isEmpty ||
+                                      (_creatingAccount && value!.length < 6)
+                                  ? 'Enter a password of at least six characters.'
+                                  : null,
+                            ),
+                            const SizedBox(height: 20),
+                            FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              child: Text(_busy ? 'Please wait…' : action),
+                            ),
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _creatingAccount = !_creatingAccount;
+                                      _message = null;
+                                    }),
+                              child: Text(
+                                _creatingAccount
+                                    ? 'Back to sign in'
+                                    : 'Create an account',
+                              ),
+                            ),
+                            if (!_creatingAccount &&
+                                NativeProviders.available) ...[
+                              const SizedBox(height: 4),
+                              OutlinedButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _externalSignIn(phone: false),
+                                icon: const Icon(Icons.account_circle_outlined),
+                                label: const Text('Sign in with Google'),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      onFieldSubmitted: (_) => _submit(),
-                      validator: (value) =>
-                          (value ?? '').isEmpty ||
-                              (_creatingAccount && value!.length < 6)
-                          ? 'Enter a password of at least six characters.'
-                          : null,
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: Text(_busy ? 'Please wait…' : action),
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _creatingAccount = !_creatingAccount;
-                              _message = null;
-                            }),
-                      child: Text(
-                        _creatingAccount
-                            ? 'Back to sign in'
-                            : 'Create an account',
-                      ),
-                    ),
-                    if (!_creatingAccount && NativeProviders.available) ...[
-                      OutlinedButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _externalSignIn(phone: false),
-                        icon: const Icon(Icons.account_circle_outlined),
-                        label: const Text('Sign in with Google'),
-                      ),
-                    ],
-                    if (_message != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Card(
-                            color: colors.secondaryContainer,
-                            child: Padding(
+                      if (_message != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Container(
                               padding: const EdgeInsets.all(14),
-                              child: Text(_message!),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                _message!,
+                                style: TextStyle(
+                                  color: colors.onSecondaryContainer,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    if (!_creatingAccount && widget.footer != null) ...[
-                      const SizedBox(height: 12),
-                      widget.footer!,
+                      if (!_creatingAccount && widget.footer != null) ...[
+                        const SizedBox(height: 16),
+                        widget.footer!,
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
