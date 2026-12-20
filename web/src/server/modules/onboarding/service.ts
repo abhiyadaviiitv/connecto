@@ -6,6 +6,7 @@ import { validateOnboarding } from "./policy";
 type VerifiedApplicant = {
   firebaseUid: string;
   displayName: string;
+  verifiedPhone?: string;
   brandIds: string[];
 };
 
@@ -16,7 +17,7 @@ export async function createOnboardingAccount(
   input: unknown,
   publishedConsentVersion: string | null,
 ) {
-  const { application, birthDate, consent } = validateOnboarding(input, publishedConsentVersion);
+  const { application, birthDate, consent, contactPhone } = validateOnboarding(input, publishedConsentVersion);
   const createdAt = consent.acceptedAt;
   const identity = { provider: "firebase", providerUid: applicant.firebaseUid };
   const identities = db.collection("auth_identities");
@@ -35,7 +36,10 @@ export async function createOnboardingAccount(
 
       await identities.insertOne({ ...identity, id: randomUUID(), userId: account.id, createdAt }, { session });
       await db.collection("users").insertOne({
-        ...account, birthDate, displayName: applicant.displayName, isDummy: false, createdAt,
+        ...account, birthDate,
+        ...(applicant.verifiedPhone ? { phone: applicant.verifiedPhone } : {}),
+        ...(contactPhone ? { contactPhone } : {}),
+        displayName: applicant.displayName, isDummy: false, createdAt,
       }, { session });
       await db.collection("consents").insertMany(consent.policies.map((policy) => ({
         id: randomUUID(), userId: account.id, policy, version: consent.version, acceptedAt: createdAt, createdAt,

@@ -33,88 +33,7 @@ class ConnectoApp extends StatelessWidget {
     return MaterialApp(
       title: brand.title,
       theme: connectoTheme(brand.seedColor),
-      home: SignInScreen(
-        onSignedIn: _signedInHome,
-        header: _BrandWelcome(brand: brand),
-        footer: const Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          children: [
-            _RolePreviewButton(role: PreviewRole.customer),
-            _RolePreviewButton(role: PreviewRole.host),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BrandWelcome extends StatelessWidget {
-  const _BrandWelcome({required this.brand});
-
-  final Brand brand;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: brand == Brand.connecto
-                  ? Image.asset(
-                      'assets/stitch/connecto-mark.png',
-                      width: 54,
-                      height: 54,
-                    )
-                  : ColoredBox(
-                      color: colors.primary,
-                      child: SizedBox.square(
-                        dimension: 54,
-                        child: Icon(brand.mark, color: colors.onPrimary),
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(brand.title, style: theme.textTheme.titleLarge),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.forum_outlined, color: colors.primary, size: 30),
-                const SizedBox(height: 14),
-                Text(
-                  'Real conversations with verified hosts',
-                  style: theme.textTheme.displaySmall,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Chat, call, or join a masked video session. See the rate before you connect.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+      home: SignInScreen(onSignedIn: _signedInHome, brandName: brand.title),
     );
   }
 }
@@ -210,22 +129,6 @@ class _ProfileButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _RolePreviewButton extends StatelessWidget {
-  const _RolePreviewButton({required this.role});
-
-  final PreviewRole role;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = role == PreviewRole.customer ? 'Customer' : 'Host';
-    return TextButton(
-      onPressed: () => Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => _RoleHome(role: role))),
-      child: Text('$label preview'),
-    );
-  }
 }
 
 class _RoleHome extends StatefulWidget {

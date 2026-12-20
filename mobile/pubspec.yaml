@@ -24,6 +24,8 @@ dependencies:
   image_picker: ^1.2.4
   firebase_messaging: ^17.2.0
   razorpay_flutter: 1.4.7
+  country_picker: 2.0.28
+  phone_numbers_parser: 9.2.6
 
 
 flutter:
@@ -31,6 +33,7 @@ flutter:
   default-flavor: brandA
   assets:
     - assets/stitch/connecto-mark.png
+    - assets/auth/
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:

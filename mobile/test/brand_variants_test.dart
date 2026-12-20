@@ -12,11 +12,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(ConnectoApp(brand: brand));
       expect(find.text(brand.title), findsOneWidget);
-      if (brand == Brand.connecto) {
-        expect(find.byType(Image), findsOneWidget);
-      } else {
-        expect(find.byIcon(brand.mark), findsOneWidget);
-      }
+      expect(find.byType(Image), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Email'),

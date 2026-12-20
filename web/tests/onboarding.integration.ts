@@ -20,6 +20,7 @@ test("onboarding stores one account, identity, and consent set per Firebase UID"
   const applicant = { firebaseUid: "test-firebase-uid", displayName: "Test applicant", brandIds: ["test-brand"] };
   const input = {
     birthDate: "1990-01-01",
+    contactPhone: "+919876543210",
     accountType: "host",
     consent: { version: initialConsentVersion, termsAccepted: true, privacyAccepted: true, processingAccepted: true },
   };
@@ -32,6 +33,7 @@ test("onboarding stores one account, identity, and consent set per Firebase UID"
 
     await assert.rejects(createOnboardingAccount(db, applicant, input, null), { code: "CONSENT_UNAVAILABLE" });
     assert.equal(await db.collection("users").countDocuments(), 0);
+    await assert.rejects(createOnboardingAccount(db, applicant, { ...input, contactPhone: "123" }, initialConsentVersion), { code: "INVALID_ONBOARDING" });
 
     const [first, second] = await Promise.allSettled([
       createOnboardingAccount(db, applicant, input, initialConsentVersion),
@@ -46,6 +48,9 @@ test("onboarding stores one account, identity, and consent set per Firebase UID"
     assert.equal(account.role, "host");
     assert.equal(account.accountStatus, "pending");
     assert.equal(account.ageVerified, false);
+    const savedApplicant = await db.collection("users").findOne({ id: account.id });
+    assert.equal(savedApplicant?.contactPhone, input.contactPhone);
+    assert.equal(savedApplicant?.phone, undefined);
     assert.equal(await db.collection("users").countDocuments(), 1);
     assert.equal(await db.collection("auth_identities").countDocuments(), 1);
     assert.equal((await db.collection("auth_identities").findOne({ providerUid: applicant.firebaseUid }))?.userId, account.id);
@@ -103,7 +108,12 @@ test("onboarding stores one account, identity, and consent set per Firebase UID"
         headers: { Authorization: `Bearer ${token}` },
       }));
       assert.equal(profile.status, 200);
-      assert.deepEqual(await profile.json(), { userId, displayName, languageIds: [], bio: "", location: null, languages: [] });
+      const user = await db.collection("users").findOne({ id: userId });
+      assert.deepEqual(await profile.json(), {
+        userId, displayName, languageIds: [], bio: "", location: null, languages: [],
+        avatarUrl: null, memberSince: user!.createdAt.toISOString(),
+        ...(token === "host-test-token" ? { approvalStatus: null } : {}),
+      });
     }
 
     await db.collection("languages").insertOne({ id: "test-en", label: "English", enabled: true });
@@ -117,7 +127,9 @@ test("onboarding stores one account, identity, and consent set per Firebase UID"
       displayName: "Test customer", languageIds: ["test-en"], location: { state: "Gujarat", district: "Surat" },
     });
     assert.equal(saved.status, 200);
+    const customer = await db.collection("users").findOne({ id: linked.account.id });
     assert.deepEqual(await saved.json(), {
+      avatarUrl: null, memberSince: customer!.createdAt.toISOString(),
       userId: linked.account.id, displayName: "Test customer", languageIds: ["test-en"],
       bio: "", location: { state: "Gujarat", district: "Surat" },
     });

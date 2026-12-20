@@ -12,6 +12,7 @@ export function developmentConsentEnabled() {
 
 const onboardingInput = z.strictObject({
   birthDate: z.iso.date(),
+  contactPhone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/).optional(),
   accountType: z.enum(["customer", "host"]),
   consent: z.strictObject({
     version: z.string(),
@@ -42,7 +43,7 @@ export function validateOnboarding(
     throw new HttpError(400, "INVALID_ONBOARDING", "Provide a valid birth date and all required consents");
   }
 
-  const { birthDate, accountType, consent } = result.data;
+  const { birthDate, accountType, consent, contactPhone } = result.data;
   if (consent.version !== publishedConsentVersion) {
     throw new HttpError(409, "CONSENT_VERSION_CHANGED", "Review the current consent policy before continuing");
   }
@@ -62,7 +63,7 @@ export function validateOnboarding(
   }
 
   return {
-    birthDate: date,
+    birthDate: date, contactPhone,
     application: accountType === "host"
       ? { type: "host", approvalStatus: "pending" } as const
       : { type: "customer" } as const,
