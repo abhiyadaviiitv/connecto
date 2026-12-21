@@ -20,6 +20,7 @@ import '../settings/customer_settings.dart';
 import '../wallet/recharge_screen.dart';
 
 import '../auth/auth_client.dart';
+import '../auth/native_providers.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -43,7 +44,8 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
   late final _http = widget.client ?? http.Client();
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
@@ -69,10 +71,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const _supportEmail = String.fromEnvironment('CONNECTO_SUPPORT_EMAIL');
 
   Future<int> _loadBalance() async {
+    var token = widget.token;
+    if (widget.client == null) {
+      final auth = await NativeProviders.auth();
+      final fresh = await auth.currentUser?.getIdToken();
+      if (fresh == null)
+        throw const SignInFailure('Sign in again to view your balance.');
+      token = fresh;
+    }
     final response = await _http
         .get(
           AuthClient.endpoint('/api/wallet/balance'),
-          headers: {'Authorization': 'Bearer ${widget.token}'},
+          headers: {'Authorization': 'Bearer $token'},
         )
         .timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) throw const FormatException();
@@ -131,13 +141,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _openWallet() async {
     await _open(RechargeScreen(onDiscover: widget.onDiscover));
-    if (mounted) setState(() => _balance = _loadBalance());
+    if (mounted) await _refreshBalance();
+  }
+
+  Future<void> _refreshBalance() async {
+    final next = _loadBalance();
+    setState(() {
+      _balance = next;
+    });
+    try {
+      await next;
+    } catch (_) {
+      // The balance button reflects the failed request.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !widget.host &&
+        ModalRoute.isCurrentOf(context) == true) {
+      _refreshBalance();
+    }
   }
 
   @override
   void initState() {
     super.initState();
-    if (!widget.host) _balance = _loadBalance();
+    if (!widget.host) {
+      WidgetsBinding.instance.addObserver(this);
+      _balance = _loadBalance();
+    }
     _loadLanguage();
     _load();
   }
@@ -292,7 +326,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _summary() {
     final theme = Theme.of(context);
     final date = _memberSince;
-    return ListView(
+    final summary = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Card(
@@ -474,6 +509,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ],
     );
+    return widget.host
+        ? summary
+        : RefreshIndicator(onRefresh: _refreshBalance, child: summary);
   }
 
   Widget _shortcut(
@@ -843,6 +881,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (widget.client == null) _http.close();
     for (final controller in [_name, _bio, _state, _district]) {
       controller.dispose();
@@ -866,7 +905,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             FutureBuilder<int>(
               future: _balance,
               builder: (context, snapshot) => FilledButton.icon(
-                onPressed: _openWallet,
+                onPressed: snapshot.hasError ? _refreshBalance : _openWallet,
                 style: FilledButton.styleFrom(
                   shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -878,7 +917,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      snapshot.hasData ? formatPaise(snapshot.data!) : 'Wallet',
+                      snapshot.hasData
+                          ? formatPaise(snapshot.data!)
+                          : snapshot.hasError
+                          ? 'Retry balance'
+                          : 'Wallet',
                     ),
                   ),
                 ),

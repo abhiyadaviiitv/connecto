@@ -33,6 +33,7 @@ flutter:
   default-flavor: brandA
   assets:
     - assets/profile/india-districts.json
+    - assets/profile/become-a-connecto-expert.png
     - assets/stitch/connecto-mark.png
     - assets/auth/
 dev_dependencies:
