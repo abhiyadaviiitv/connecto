@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:country_picker/country_picker.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -26,11 +28,49 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   bool _sending = false;
   bool _checking = false;
   int _attempt = 0;
+  Country _country = Country.parse('IN');
+
+  IsoCode get _region => IsoCode.values.byName(_country.countryCode);
+  String get _callingCode => PhoneNumber(isoCode: _region, nsn: '').countryCode;
+
+  void _chooseCountry() {
+    FocusScope.of(context).unfocus();
+    showCountryPicker(
+      context: context,
+      showPhoneCode: true,
+      countryFilter: IsoCode.values.map((region) => region.name).toList(),
+      favorite: const ['IN'],
+      onSelect: (country) => setState(() {
+        _country = country;
+        _message = null;
+      }),
+    );
+  }
+
+  String? _internationalNumber() {
+    try {
+      final number = PhoneNumber.parse(
+        _phone.text.trim(),
+        callerCountry: _region,
+      );
+      final international = '+${number.countryCode}${number.nsn}';
+      return number.countryCode == _callingCode &&
+              RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(international)
+          ? international
+          : null;
+    } on PhoneNumberException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   Future<void> _send() async {
-    final phone = _phone.text.trim().replaceAll(' ', '');
-    if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)) {
-      setState(() => _message = 'Enter a phone number with its country code.');
+    final phone = _internationalNumber();
+    if (phone == null) {
+      setState(
+        () => _message = 'Enter a phone number for the selected country.',
+      );
       return;
     }
     final attempt = ++_attempt;
@@ -160,9 +200,19 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
               controller: _phone,
               enabled: !busy && !codeSent,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Phone number',
-                hintText: '+91…',
+              autofillHints: const [AutofillHints.telephoneNumberNational],
+              decoration: InputDecoration(
+                labelText: 'Mobile number',
+                prefixIcon: TextButton(
+                  onPressed: busy || codeSent ? null : _chooseCountry,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${_country.flagEmoji} +$_callingCode'),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
+                ),
               ),
             ),
             if (codeSent)

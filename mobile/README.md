@@ -123,3 +123,9 @@ matches the bundle ID. Use a backend HTTPS URL reachable from the device via
 - [ ] Build and verify each signed Android App Bundle and iOS archive with the corresponding store account and Firebase registration. Supply iOS provisioning and verify on a physical iPhone before submission. Keep keystores and provisioning material outside Git.
 - [ ] Complete data disclosures for each listing. Cover sign-in and identity, camera and microphone, chat and image uploads, payment and payout data, and third-party SDKs. Confirm the in-app deletion path, the external Play deletion page, and what happens to retained records. [Google Play account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111) [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 - [ ] Walk through reporting and blocking, abuse handling, reviewer access, and support contact details. Confirm how each store treats wallet top-ups, paid chat, and live one-to-one calls before enabling payment in a release build. [Google Play Developer Program Policy](https://support.google.com/googleplay/android-developer/answer/18977446) [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+
+## Profile links
+
+Set `--dart-define=CONNECTO_STORE_URL=<approved HTTPS store listing>` to show the Rate Connecto and Copy app link actions. Set `--dart-define=CONNECTO_SUPPORT_EMAIL=<approved support inbox>` to show Contact us. These are public values. Profile balance and transactions come from the signed-in customer's wallet.
+
+Edit Profile bundles the December 8, 2026 [LGD state and district snapshot](https://ramseraph.github.io/opendata/lgd/datasets/). The selector works offline and records the selected district in the existing profile location.

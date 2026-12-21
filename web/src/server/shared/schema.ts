@@ -20,7 +20,7 @@ const profileLocation = collection({ state: s, district: s }, {}, []).validator.
 // Application IDs are strings independent of MongoDB _id and future authentication IDs.
 export const schema = {
   brands: entity({ name: s, slug: s, enabled: b, theme: o }, {}, [u({ slug: 1 })]),
-  users: entity({ role: e("customer", "host", "admin"), displayName: s, accountStatus: e("active", "pending", "suspended", "deleted"), ageVerified: b, isDummy: b, brandIds: a }, { email: s, phone: s, avatarUrl: s, locale: s, birthDate: d }, [i({ role: 1, accountStatus: 1 }), i({ brandIds: 1 })]),
+  users: entity({ role: e("customer", "host", "admin"), displayName: s, accountStatus: e("active", "pending", "suspended", "deleted"), ageVerified: b, isDummy: b, brandIds: a }, { email: s, phone: s, contactPhone: s, avatarUrl: s, locale: s, birthDate: d }, [i({ role: 1, accountStatus: 1 }), i({ brandIds: 1 })]),
   auth_identities: entity({ userId: s, provider: s, providerUid: s }, {}, [u({ provider: 1, providerUid: 1 }), i({ userId: 1 })]),
   consents: entity({ userId: s, policy: s, version: s, acceptedAt: d }, {}, [u({ userId: 1, policy: 1, version: 1 })]),
   customer_profiles: entity({ userId: s, languageIds: a }, { bio: s, location: profileLocation }, [u({ userId: 1 })]),

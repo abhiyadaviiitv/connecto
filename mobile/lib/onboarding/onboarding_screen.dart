@@ -9,16 +9,19 @@ const _developmentConsentVersion = 'connecto-consent-dev-v1';
 class OnboardingSubmission {
   const OnboardingSubmission({
     required this.birthDate,
+    this.contactPhone,
     required this.accountType,
     required this.consentVersion,
   });
 
   final String birthDate;
+  final String? contactPhone;
   final OnboardingAccountType accountType;
   final String consentVersion;
 
   Map<String, Object> toJson() => {
     'birthDate': birthDate,
+    if (contactPhone != null) 'contactPhone': contactPhone!,
     'accountType': accountType.name,
     'consent': {
       'version': consentVersion,
@@ -36,10 +39,14 @@ class OnboardingScreen extends StatefulWidget {
     required this.openTerms,
     required this.openPrivacyPolicy,
     required this.submit,
+    this.initialContactPhone,
+    this.showContactPhone = false,
     super.key,
   });
 
   final String consentVersion;
+  final String? initialContactPhone;
+  final bool showContactPhone;
   final VoidCallback openTerms;
   final VoidCallback openPrivacyPolicy;
   final Future<String?> Function(OnboardingSubmission) submit;
@@ -51,6 +58,9 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _form = GlobalKey<FormState>();
   final _birthDate = TextEditingController();
+  late final _contactPhone = TextEditingController(
+    text: widget.initialContactPhone,
+  );
   static final _dateFormat = RegExp(r'^\d{4}-\d{2}-\d{2}$');
   OnboardingAccountType _accountType = OnboardingAccountType.customer;
   bool _termsAccepted = false;
@@ -96,6 +106,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       error = await widget.submit(
         OnboardingSubmission(
           birthDate: _birthDate.text.trim(),
+          contactPhone:
+              widget.showContactPhone && _contactPhone.text.trim().isNotEmpty
+              ? _contactPhone.text.trim()
+              : null,
           accountType: _accountType,
           consentVersion: widget.consentVersion,
         ),
@@ -114,6 +128,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _birthDate.dispose();
+    _contactPhone.dispose();
     super.dispose();
   }
 
@@ -145,6 +160,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 validator: _validateBirthDate,
               ),
               const SizedBox(height: 16),
+              if (widget.showContactPhone) ...[
+                TextFormField(
+                  controller: _contactPhone,
+                  enabled: editable,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Contact mobile number',
+                    hintText: '+919876543210',
+                  ),
+                  validator: (value) {
+                    final phone = value?.trim() ?? '';
+                    return phone.isEmpty ||
+                            RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)
+                        ? null
+                        : 'Enter a mobile number with its country code.';
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               SegmentedButton<OnboardingAccountType>(
                 segments: const [
                   ButtonSegment(
@@ -182,9 +216,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           'Host applications require administrator approval.',
                           style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onPrimaryContainer,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
                           ),
                         ),
                       ),

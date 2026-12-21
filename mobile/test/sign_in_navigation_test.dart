@@ -4,50 +4,58 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('entry and role preview fit a compact Android screen', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 640));
+  testWidgets('sign-in does not offer role previews', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
-    expect(find.text('Video track test'), findsNothing);
-    final customer = find.text('Customer preview');
-    await tester.scrollUntilVisible(
-      customer,
-      120,
-      scrollable: find.byType(Scrollable).first,
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -700),
     );
-    await tester.tap(customer);
     await tester.pumpAndSettle();
-    expect(find.text('Home preview'), findsOneWidget);
-    await tester.tap(find.text('Recent'));
+    expect(find.text('Customer preview'), findsNothing);
+    expect(find.text('Host preview'), findsNothing);
+  });
+
+  testWidgets('authentication actions fit on a compact portrait screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     await tester.pumpAndSettle();
-    expect(find.text('Recent preview'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    final createLink = find.text('Create an account');
+    expect(createLink.hitTestable(), findsOneWidget);
+    await tester.tap(createLink);
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    await tester.pumpAndSettle();
+    expect(find.text('Back to sign in').hitTestable(), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Create account').hitTestable(),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Connecto opens sign-in and account creation', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     await tester.pumpAndSettle();
 
     expect(find.text('Video track test'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('Email'),
-      120,
-      scrollable: find.byType(Scrollable).first,
-    );
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Create an account'),
-      120,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.text('Create an account'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Back to sign in'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    expect(find.text('Confirm password'), findsOneWidget);
+    expect(find.text('Mobile number'), findsOneWidget);
+    final create = find.widgetWithText(FilledButton, 'Create account');
+    await tester.ensureVisible(create);
+    await tester.pumpAndSettle();
+    await tester.tap(create);
     await tester.pumpAndSettle();
     expect(find.text('Enter your email.'), findsOneWidget);
     expect(
@@ -59,26 +67,25 @@ void main() {
   testWidgets('Android offers both providers and validates a phone number', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Sign in with Google'),
-      120,
-      scrollable: find.byType(Scrollable).first,
-    );
     expect(find.text('Sign in with Google'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Sign in with phone'),
-      -120,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Sign in with phone'));
+    await tester.tap(find.text('Phone (OTP)'));
     await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('+91'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'United King');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('United Kingdom'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('+44'), findsOneWidget);
     await tester.tap(find.text('Send code'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Enter a phone number with its country code.'),
+      find.text('Enter a phone number for the selected country.'),
       findsOneWidget,
     );
   });

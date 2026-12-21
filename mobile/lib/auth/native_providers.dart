@@ -116,7 +116,11 @@ class NativeProviders {
     }
   }
 
-  static Future<void> signUp(String email, String password) async {
+  static Future<void> signUp(
+    String email,
+    String password, {
+    required String displayName,
+  }) async {
     final firebase = await auth();
     try {
       final result = await firebase.createUserWithEmailAndPassword(
@@ -124,16 +128,27 @@ class NativeProviders {
         password: password,
       );
       try {
+        await result.user!.updateDisplayName(displayName);
         await result.user!.sendEmailVerification();
       } on FirebaseAuthException {
         throw const SignInFailure(
-          'Account created, but the verification email could not be sent.',
+          'Account created, but setup or email verification could not be completed.',
         );
       } finally {
         await firebase.signOut();
       }
     } on FirebaseAuthException catch (error) {
       throw _emailFailure(error, creating: true);
+    }
+  }
+
+  static Future<void> resetPassword(String email) async {
+    final firebase = await auth();
+    try {
+      await firebase.sendPasswordResetEmail(email: email);
+    } on FirebaseAuthException catch (error) {
+      if (error.code != 'user-not-found')
+        throw _emailFailure(error, creating: false);
     }
   }
 

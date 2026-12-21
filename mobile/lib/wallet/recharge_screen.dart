@@ -10,8 +10,10 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
 
-String _inr(int paise) =>
-    '₹${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
+import '../design/customer_activity.dart';
+import '../design/money.dart';
+import '../profile/profile_transactions.dart';
+import 'payment_review.dart';
 
 class _RechargePackage {
   _RechargePackage.fromJson(Map<String, dynamic> json)
@@ -83,7 +85,16 @@ class _WalletApi {
 }
 
 class RechargeScreen extends StatefulWidget {
-  const RechargeScreen({super.key, this.client, this.tokenProvider});
+  const RechargeScreen({
+    super.key,
+    this.client,
+    this.tokenProvider,
+    this.onDiscover,
+    this.showBack = true,
+  });
+
+  final VoidCallback? onDiscover;
+  final bool showBack;
 
   final http.Client? client;
   final Future<String?> Function()? tokenProvider;
@@ -104,7 +115,9 @@ class _RechargeScreenState extends State<RechargeScreen> {
   late var _data = _load();
   String? _error;
   Map<String, dynamic>? _orderResult;
-  bool _busy = false;
+  String? _paymentProgress;
+  bool get _busy => _paymentProgress != null;
+  String? _selectedPackage;
   Razorpay? _checkout;
   String? _checkoutOrder;
   bool get _checkoutSupported =>
@@ -112,6 +125,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
   final _keys = <String, String>{};
+  final _shownBonuses = <String>{};
 
   Future<
     ({
@@ -155,11 +169,34 @@ class _RechargeScreenState extends State<RechargeScreen> {
     ).join();
   }
 
-  void _refresh() => setState(() {
-    _orderResult = null;
-    _error = null;
-    _data = _load();
-  });
+  Future<void> _refresh() async {
+    if (_busy || _checkoutOrder != null) return;
+    final next = _load();
+    setState(() {
+      _orderResult = null;
+      _error = null;
+      _data = next;
+    });
+    await next.then<void>((_) {}, onError: (Object _) {});
+  }
+
+  Future<void> _pay(
+    _RechargePackage package,
+    List<Map<String, dynamic>> pending, {
+    required bool razorpay,
+  }) async {
+    final existing = pending
+        .where(
+          (item) =>
+              item['customAmount'] != true && item['packageId'] == package.id,
+        )
+        .firstOrNull;
+    if (razorpay && existing != null) {
+      await _verify(existing['id'] as String, resume: true);
+    } else {
+      await _order(package, razorpay: razorpay);
+    }
+  }
 
   Future<void> _customAmount(List<Map<String, dynamic>> pending) async {
     final form = GlobalKey<FormState>();
@@ -221,31 +258,45 @@ class _RechargeScreenState extends State<RechargeScreen> {
   }) async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _paymentProgress = 'Creating order…';
       _error = null;
     });
     try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text(
-            razorpay ? 'Confirm wallet recharge' : 'Create sandbox order?',
-          ),
-          content: Text(
-            'Price ${_inr(package.price)}\nWallet credit ${_inr(package.credit)}\nBonus ${_inr(package.bonus)}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(razorpay ? 'Pay with Razorpay' : 'Create test order'),
-            ),
-          ],
-        ),
-      );
+      final confirmed = razorpay
+          ? await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => PaymentReview(
+                  price: package.price,
+                  credit: package.credit,
+                  bonus: package.bonus,
+                ),
+              ),
+            )
+          : await showDialog<bool>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(
+                  razorpay
+                      ? 'Confirm wallet recharge'
+                      : 'Create sandbox order?',
+                ),
+                content: Text(
+                  'Price ${formatPaise(package.price)}\nWallet credit ${formatPaise(package.credit + package.bonus)}\nBonus ${formatPaise(package.bonus)}',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: Text(
+                      razorpay ? 'Pay with Razorpay' : 'Create test order',
+                    ),
+                  ),
+                ],
+              ),
+            );
       if (confirmed != true || !mounted) return;
       final quoteKey = jsonEncode(package.request);
       final key = _keys.putIfAbsent(quoteKey, _requestKey);
@@ -269,7 +320,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
               : 'Could not create the recharge. Try the same package again.',
         );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _paymentProgress = null);
     }
   }
 
@@ -324,11 +375,14 @@ class _RechargeScreenState extends State<RechargeScreen> {
     );
   }
 
-  void _paymentFailed(PaymentFailureResponse? _) {
+  void _paymentFailed(PaymentFailureResponse? result) {
     if (!mounted || _checkoutOrder == null) return;
     setState(() {
       _checkoutOrder = null;
-      _error = 'Checkout closed. Check payment status before trying again.';
+      _error = result?.code == Razorpay.PAYMENT_CANCELLED
+          ? 'Checkout cancelled. Check payment status before trying again.'
+          : 'Checkout failed. Check payment status before trying again.';
+      _data = _load();
     });
   }
 
@@ -338,7 +392,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
     bool resume = false,
   }) async {
     setState(() {
-      _busy = true;
+      _paymentProgress = 'Verifying payment…';
       _error = null;
     });
     try {
@@ -356,6 +410,34 @@ class _RechargeScreenState extends State<RechargeScreen> {
         }
       });
       if (resume && result['status'] == 'pending') _openCheckout(result);
+      final bonus = result['bonusPaise'];
+      if (result['status'] == 'paid' && bonus is int && bonus > 0) {
+        if (_shownBonuses.add(id) && ModalRoute.isCurrentOf(context) == true) {
+          await showDialog<void>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: const Text('Bonus credited', textAlign: TextAlign.center),
+              content: Text(
+                formatPaise(bonus),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF1A673D),
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              actionsAlignment: MainAxisAlignment.center,
+              actions: [
+                FilledButton(
+                  style: activityButtonStyle,
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('Okay'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
     } catch (error) {
       if (mounted) {
         setState(
@@ -365,14 +447,14 @@ class _RechargeScreenState extends State<RechargeScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _paymentProgress = null);
     }
   }
 
   Future<void> _simulate(String outcome, String id) async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _paymentProgress = 'Updating test payment…';
       _error = null;
     });
     try {
@@ -393,7 +475,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
               : 'Could not confirm the payment result. Try again.',
         );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _paymentProgress = null);
     }
   }
 
@@ -406,179 +488,302 @@ class _RechargeScreenState extends State<RechargeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Wallet'),
+    appBar: activityAppBar(
+      'Wallet',
+      onBack: widget.showBack ? null : widget.onDiscover,
       actions: [
-        IconButton(
-          onPressed: _busy || _checkoutOrder != null ? null : _refresh,
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Refresh wallet',
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  ProfileTransactions(onDiscover: widget.onDiscover),
+            ),
+          ),
+          icon: const Icon(Icons.swap_vert, size: 18),
+          label: const Text('Transactions'),
         ),
       ],
     ),
-    body: SafeArea(
-      child: FutureBuilder(
-        future: _data,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final data = snapshot.data;
-          if (data == null) {
-            final error = snapshot.error;
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  error is SignInFailure
-                      ? error.message
-                      : 'Could not load the wallet. Tap Refresh to retry.',
-                ),
-              ),
-            );
-          }
-          final order = _orderResult ?? data.order;
-          final pending = order?['status'] == 'pending';
-          final locked = _busy || _checkoutOrder != null;
-          final canPay = data.razorpay && _checkoutSupported;
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Card(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Total available balance'),
-                      const SizedBox(height: 4),
-                      Text(
-                        _inr(data.total),
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onPrimaryContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 24,
-                        runSpacing: 8,
-                        children: [
-                          Text('Paid balance: ${_inr(data.paid)}'),
-                          Text('Bonus balance: ${_inr(data.promo)}'),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Recharge packages',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (!data.sandbox && !canPay)
-                const Text('Wallet recharge is unavailable on this device.'),
-              if (data.packages.isEmpty)
-                const Text('No recharge packages are available.'),
-              if (_busy) const LinearProgressIndicator(),
-
-              if (order != null)
-                Text(
-                  order['provider'] == 'razorpay'
-                      ? 'Recharge ${order['status']}'
-                      : 'Test order ${order['status']}\n${order['id']}',
-                ),
-              for (final item in data.pendingOrders)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    'Pending recharge · ${_inr(item['amountPaise'] as int)}',
-                  ),
-                  subtitle: Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: locked
-                            ? null
-                            : () => _verify(item['id'] as String),
-                        child: const Text('Check payment'),
-                      ),
-                      if (canPay)
+    body: FutureBuilder(
+      future: _data,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        if (data == null) {
+          return ActivityFeed(
+            refresh: _refresh,
+            empty: snapshot.connectionState == ConnectionState.waiting
+                ? const CircularProgressIndicator()
+                : Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          snapshot.error is SignInFailure
+                              ? (snapshot.error as SignInFailure).message
+                              : 'Could not load the wallet.',
+                        ),
                         TextButton(
+                          onPressed: _refresh,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+            children: const [],
+          );
+        }
+        final order = _orderResult ?? data.order;
+        final pending = order?['status'] == 'pending';
+        final updating = snapshot.connectionState == ConnectionState.waiting;
+        final locked = updating || _busy || _checkoutOrder != null;
+        final canPay = data.razorpay && _checkoutSupported;
+        final available = canPay || (data.sandbox && !pending);
+        final selected = data.packages
+            .where((item) => item.id == _selectedPackage)
+            .firstOrNull;
+        return Column(
+          children: [
+            Expanded(
+              child: ActivityFeed(
+                refresh: _refresh,
+                children: [
+                  Card(
+                    color: Colors.white,
+                    child: ListTile(
+                      title: const Text('My Balance'),
+                      subtitle: Text(
+                        'Paid ${formatPaise(data.paid)} · Bonus ${formatPaise(data.promo)}',
+                      ),
+                      trailing: Text(
+                        formatPaise(data.total),
+                        style: const TextStyle(
+                          color: activityBlue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (updating || _busy) const LinearProgressIndicator(),
+                  if (_checkoutOrder != null)
+                    const Text('Payment checkout is open.'),
+                  if (order != null)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        order['provider'] == 'razorpay'
+                            ? 'Recharge ${order['status']}'
+                            : 'Test order ${order['status']}\n${order['id']}',
+                      ),
+                    ),
+                  for (final item in data.pendingOrders)
+                    Card(
+                      color: Colors.white,
+                      child: ListTile(
+                        title: Text(
+                          'Pending recharge · ${formatPaise(item['amountPaise'] as int)}',
+                        ),
+                        subtitle: Wrap(
+                          children: [
+                            TextButton(
+                              onPressed: locked
+                                  ? null
+                                  : () => _verify(item['id'] as String),
+                              child: const Text('Check payment'),
+                            ),
+                            if (canPay)
+                              TextButton(
+                                onPressed: locked
+                                    ? null
+                                    : () => _verify(
+                                        item['id'] as String,
+                                        resume: true,
+                                      ),
+                                child: const Text('Continue payment'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (pending && data.sandbox)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton(
+                          onPressed: locked
+                              ? null
+                              : () => _simulate('paid', order!['id'] as String),
+                          child: const Text('Simulate success'),
+                        ),
+                        OutlinedButton(
                           onPressed: locked
                               ? null
                               : () =>
-                                    _verify(item['id'] as String, resume: true),
-                          child: const Text('Continue payment'),
+                                    _simulate('failed', order!['id'] as String),
+                          child: const Text('Simulate failure'),
                         ),
-                    ],
+                      ],
+                    ),
+                  if (_error case final error?)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        error,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                    child: Text(
+                      'Add Balance to Wallet',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (!data.sandbox && !canPay)
+                    Text(
+                      data.razorpay
+                          ? 'Open Connecto on Android or iOS to use checkout.'
+                          : 'Recharge is currently unavailable.',
+                    ),
+                  if (data.packages.isEmpty)
+                    const Text('No recharge packages are available.'),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = (constraints.maxWidth - 10) / 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final package in data.packages)
+                            SizedBox(
+                              width: width,
+                              child: _packageCard(package, locked),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  if (canPay)
+                    TextButton.icon(
+                      onPressed: locked
+                          ? null
+                          : () => _customAmount(data.pendingOrders),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Custom amount'),
+                    ),
+                  if (canPay)
+                    const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.lock_outline, size: 18),
+                          SizedBox(width: 8),
+                          Flexible(child: Text('Checkout by Razorpay')),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Material(
+              color: Colors.white,
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 568),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (selected != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              'Total credit ${formatPaise(selected.credit + selected.bonus)}'
+                              '${selected.bonus > 0 ? ' · ${formatPaise(selected.bonus)} bonus' : ''}',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        FilledButton(
+                          style: activityButtonStyle,
+                          onPressed: locked || !available || selected == null
+                              ? null
+                              : () => _pay(
+                                  selected,
+                                  data.pendingOrders,
+                                  razorpay: canPay,
+                                ),
+                          child: Text(
+                            _checkoutOrder != null
+                                ? 'Checkout open'
+                                : _paymentProgress ?? 'Add Balance',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              if (pending && data.sandbox)
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    FilledButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _simulate('paid', order!['id'] as String),
-                      child: const Text('Simulate success'),
-                    ),
-                    OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _simulate('failed', order!['id'] as String),
-                      child: const Text('Simulate failure'),
-                    ),
-                  ],
-                ),
-              if (_error case final error?) Text(error),
-              if (canPay)
-                OutlinedButton.icon(
-                  onPressed: locked
-                      ? null
-                      : () => _customAmount(data.pendingOrders),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Custom amount'),
-                ),
-              for (final package in data.packages)
-                Card(
-                  child: ListTile(
-                    title: Text(package.label),
-                    subtitle: Text(
-                      'Wallet credit ${_inr(package.credit)}'
-                      '${package.bonus > 0 ? ' + ${_inr(package.bonus)} bonus' : ''}',
-                    ),
-                    trailing: Text(_inr(package.price)),
-                    onTap: locked || (!canPay && (!data.sandbox || pending))
-                        ? null
-                        : () {
-                            final existing = data.pendingOrders
-                                .where(
-                                  (item) =>
-                                      item['customAmount'] != true &&
-                                      item['packageId'] == package.id,
-                                )
-                                .firstOrNull;
-                            if (canPay && existing != null) {
-                              unawaited(
-                                _verify(existing['id'] as String, resume: true),
-                              );
-                            } else {
-                              unawaited(_order(package, razorpay: canPay));
-                            }
-                          },
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
+
+  Widget _packageCard(_RechargePackage package, bool locked) {
+    final selected = _selectedPackage == package.id;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(15),
+      side: BorderSide(
+        color: selected ? activityBlue : Colors.transparent,
+        width: 1.5,
+      ),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: Colors.white,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: locked
+              ? null
+              : () => setState(() => _selectedPackage = package.id),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formatPaise(package.price),
+                  style: const TextStyle(
+                    color: activityBlue,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  package.label,
+                  style: const TextStyle(color: activityMuted),
+                ),
+                if (package.bonus > 0)
+                  Text(
+                    '+${(100 * package.bonus / package.price).toStringAsFixed(package.bonus * 100 % package.price == 0 ? 0 : 1)}% extra',
+                    style: const TextStyle(color: Color(0xFF1A673D)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

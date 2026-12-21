@@ -46,6 +46,7 @@ export async function POST(request: Request) {
     });
     const account = await createOnboardingAccount(db, {
       firebaseUid: claims.uid,
+      verifiedPhone: typeof claims.phone_number === "string" ? claims.phone_number : undefined,
       displayName: typeof claims.name === "string" ? claims.name.trim() || "Connecto member" : "Connecto member",
       brandIds,
     }, await request.json().catch(() => null), version);
