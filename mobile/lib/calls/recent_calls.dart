@@ -9,11 +9,18 @@ import 'package:http/http.dart' as http;
 import 'call_client.dart';
 
 class RecentCalls extends StatefulWidget {
-  const RecentCalls({super.key, this.token, this.account, this.onDiscover});
+  const RecentCalls({
+    super.key,
+    this.token,
+    this.account,
+    this.onDiscover,
+    this.onBack,
+  });
 
   final String? token;
   final SignedInAccount? account;
   final VoidCallback? onDiscover;
+  final VoidCallback? onBack;
 
   @override
   State<RecentCalls> createState() => _RecentCallsState();
@@ -91,6 +98,7 @@ class _RecentCallsState extends State<RecentCalls> {
     return Scaffold(
       appBar: activityAppBar(
         'Recents',
+        onBack: widget.onBack,
         actions: [
           PopupMenuButton<String>(
             onSelected: (_) => _load(),

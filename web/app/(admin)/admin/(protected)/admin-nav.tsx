@@ -13,6 +13,7 @@ const groups: { label: string; links: AdminLink[] }[] = [
     ["/admin/accounts", "Accounts", "users", "accounts.read"],
     ["/admin/host-reviews", "Host applications", "clipboard", "hosts.review"],
     ["/admin/moderation", "Moderation", "shield", "reports.review"],
+    ["/admin/support", "Support tickets", "clipboard", "support.manage"],
   ] },
   { label: "Finance", links: [
     ["/admin/pricing", "Pricing", "tag", "finance.read"],

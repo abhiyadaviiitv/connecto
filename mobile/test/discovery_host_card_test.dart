@@ -45,7 +45,7 @@ void main() {
         find.textContaining('Audio · ₹7.50/min', findRichText: true),
         findsOneWidget,
       );
-      await tester.tap(find.text('View call options'));
+      await tester.tap(find.text('Call Now'));
       expect(opened, isTrue);
       expect(tester.takeException(), isNull);
     },
