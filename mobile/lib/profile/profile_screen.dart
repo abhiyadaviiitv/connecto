@@ -18,6 +18,7 @@ import '../calls/recent_calls.dart';
 import '../privacy/privacy_screen.dart';
 import '../settings/customer_settings.dart';
 import '../wallet/recharge_screen.dart';
+import '../support/support_screen.dart';
 
 import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
@@ -475,11 +476,13 @@ class _ProfileScreenState extends State<ProfileScreen>
             if (mounted) _notice('App link copied.');
           }),
         ],
-        if (_supportEmail.contains('@'))
+        if (!widget.host || _supportEmail.contains('@'))
           _shortcut(
             Icons.mail_outline,
             'Contact us',
-            () => _launch(Uri(scheme: 'mailto', path: _supportEmail)),
+            () => widget.host
+                ? _launch(Uri(scheme: 'mailto', path: _supportEmail))
+                : _open(const SupportScreen()),
           ),
         if (widget.host)
           _shortcut(

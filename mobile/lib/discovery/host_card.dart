@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_client.dart';
 import '../design/money.dart';
+import '../design/customer_activity.dart';
 import '../design/host_portrait.dart';
 
 class DiscoveryHostCard extends StatelessWidget {
   const DiscoveryHostCard({
     required this.host,
     required this.onOpen,
+    this.onCall,
     super.key,
   });
 
   final DiscoveredHost host;
   final VoidCallback onOpen;
+  final VoidCallback? onCall;
 
   @override
   Widget build(BuildContext context) {
@@ -27,11 +30,15 @@ class DiscoveryHostCard extends StatelessWidget {
       'offline' => 'Offline',
       _ => null,
     };
+    final canCall =
+        host.status == 'available' &&
+        host.rates.any((rate) => rate.service == 'audio');
     return Card(
+      color: Colors.white,
       child: InkWell(
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -97,7 +104,7 @@ class DiscoveryHostCard extends StatelessWidget {
                     style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -116,13 +123,10 @@ class DiscoveryHostCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
-                  onPressed: onOpen,
+                  style: activityButtonStyle,
+                  onPressed: canCall ? onCall ?? onOpen : onOpen,
                   icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                  label: Text(
-                    host.status == 'available'
-                        ? 'View call options'
-                        : 'View profile',
-                  ),
+                  label: Text(canCall ? 'Call Now' : 'View profile'),
                 ),
               ),
             ],

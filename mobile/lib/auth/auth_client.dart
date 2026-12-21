@@ -38,6 +38,17 @@ class DiscoveredHost {
       categories =
           (data['categories'] as List?)?.whereType<String>().toList() ??
           const [],
+      reviews =
+          (data['reviews'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(
+                (row) => (
+                  stars: row['stars'] as int,
+                  date: DateTime.parse(row['createdAt'] as String),
+                ),
+              )
+              .toList() ??
+          const [],
       avatarUrl = data['avatarUrl'] as String?,
       age = (data['age'] as num?)?.toInt(),
       rating = (data['rating'] as num?)?.toDouble(),
@@ -63,6 +74,7 @@ class DiscoveredHost {
   final List<String> languages;
   final String location;
   final List<String> categories;
+  final List<({int stars, DateTime date})> reviews;
   final String? avatarUrl;
   final int? age;
   final double? rating;
@@ -83,12 +95,14 @@ class HostRate {
     : service = data['service'] as String,
       unit = data['unit'] as String,
       amountPaise = data['amountPaise'] as int,
-      rateVersion = data['rateVersion'] as int?;
+      rateVersion = data['rateVersion'] as int?,
+      minimumPaidPaise = data['minimumPaidPaise'] as int?;
 
   final String service;
   final String unit;
   final int amountPaise;
   final int? rateVersion;
+  final int? minimumPaidPaise;
 }
 
 class HostAvailability {

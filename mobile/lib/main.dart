@@ -1,9 +1,14 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
 import 'calls/incoming_calls.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'auth/auth_client.dart';
+import 'auth/native_providers.dart';
 import 'auth/sign_in_screen.dart';
 import 'availability/host_dashboard.dart';
 import 'brand.dart';
@@ -11,12 +16,14 @@ import 'calls/calls_screen.dart';
 import 'calls/recent_calls.dart';
 import 'chat/chat_screen.dart';
 import 'design/connecto_theme.dart';
+import 'design/customer_activity.dart';
+import 'design/host_portrait.dart';
+import 'design/money.dart';
 import 'discovery/customer_home.dart';
 import 'earnings/host_earnings.dart';
 import 'notifications/device_notifications.dart';
 import 'profile/profile_screen.dart';
 import 'privacy/privacy_screen.dart';
-import 'settings/customer_settings.dart';
 import 'wallet/recharge_screen.dart';
 
 void main() => runApp(ConnectoApp(brand: Brand.current));
@@ -111,29 +118,38 @@ class _ProfileButton extends StatelessWidget {
     this.onHostApproved,
     this.account,
     this.onDiscover,
+    this.avatarUrl,
+    this.onReturn,
   });
 
   final String token;
   final bool host;
   final SignedInAccount? account;
   final VoidCallback? onDiscover;
+  final VoidCallback? onReturn;
+  final String? avatarUrl;
   final ValueChanged<SignedInAccount>? onHostApproved;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'My profile',
-    icon: const Icon(Icons.person_outline),
-    onPressed: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProfileScreen(
-          token: token,
-          host: host,
-          account: account,
-          onDiscover: onDiscover,
-          onHostApproved: onHostApproved,
+    icon: avatarUrl == null
+        ? const Icon(Icons.person_outline)
+        : HostPortrait(name: 'My profile', avatarUrl: avatarUrl, size: 32),
+    onPressed: () async {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ProfileScreen(
+            token: token,
+            host: host,
+            account: account,
+            onDiscover: onDiscover,
+            onHostApproved: onHostApproved,
+          ),
         ),
-      ),
-    ),
+      );
+      onReturn?.call();
+    },
   );
 }
 
@@ -158,6 +174,54 @@ class _RoleHomeState extends State<_RoleHome> {
   int selected = 0;
   final _visitedTabs = <int>{0};
 
+  final _profileHttp = http.Client();
+  String? _avatar;
+  int? _balance;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshHeader();
+  }
+
+  Future<void> _refreshHeader() async {
+    if (!mounted || widget.isPreview || widget.role != PreviewRole.customer)
+      return;
+    try {
+      final token = await (await NativeProviders.auth()).currentUser
+          ?.getIdToken();
+      if (!mounted || token == null) return;
+      await Future.wait([
+        AuthClient(_profileHttp).profile(token).then((profile) {
+          if (mounted)
+            setState(() => _avatar = profile['avatarUrl'] as String?);
+        }),
+        _profileHttp
+            .get(
+              AuthClient.endpoint('/api/wallet/balance'),
+              headers: {'Authorization': 'Bearer $token'},
+            )
+            .timeout(const Duration(seconds: 10))
+            .then((response) {
+              if (mounted && response.statusCode == 200) {
+                final amount = (jsonDecode(
+                  response.body,
+                ) as Map<String, dynamic>)['totalPaise'];
+                if (amount is int) setState(() => _balance = amount);
+              }
+            }),
+      ]);
+    } catch (_) {
+      // Profile and Wallet remain accessible if header data is unavailable.
+    }
+  }
+
+  @override
+  void dispose() {
+    _profileHttp.close();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final customer = widget.role == PreviewRole.customer;
@@ -172,12 +236,13 @@ class _RoleHomeState extends State<_RoleHome> {
       Navigator.of(context)
           .popUntil((route) => route == roleRoute || route.isFirst);
       setState(() => selected = 0);
+      _refreshHeader();
     }
 
     final tabs =
         <({String label, IconData icon, Widget body, bool ownsAppBar})>[
           (
-            label: live && customer ? 'Discover' : 'Home',
+            label: 'Home',
             icon: customer ? Icons.explore_outlined : Icons.dashboard_outlined,
             body: live
                 ? customer
@@ -211,9 +276,14 @@ class _RoleHomeState extends State<_RoleHome> {
                 ownsAppBar: true,
               ),
               (
-                label: 'Settings',
-                icon: Icons.settings_outlined,
-                body: CustomerSettings(token: token, onBack: discover),
+                label: 'Recents',
+                icon: Icons.history,
+                body: RecentCalls(
+                  token: token,
+                  account: account,
+                  onDiscover: discover,
+                  onBack: discover,
+                ),
                 ownsAppBar: true,
               ),
             ] else ...[
@@ -246,22 +316,68 @@ class _RoleHomeState extends State<_RoleHome> {
       appBar: current.ownsAppBar
           ? null
           : AppBar(
-              title: Text(
-                live
-                    ? (selected == 0
-                          ? (customer ? 'Discover Hosts' : 'Host Dashboard')
-                          : current.label)
-                    : '$title preview',
-              ),
+              backgroundColor: live && customer
+                  ? const Color(0xFFF8DDE8)
+                  : null,
+              title: live && customer && selected == 0
+                  ? Row(
+                      children: [
+                        Image.asset(
+                          'assets/stitch/connecto-mark.png',
+                          width: 28,
+                          height: 28,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            Brand.current.title,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: activityInk,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      live
+                          ? (selected == 0
+                                ? (customer
+                                      ? 'Discover Hosts'
+                                      : 'Host Dashboard')
+                                : current.label)
+                          : '$title preview',
+                    ),
               actions: [
                 if (android && account != null)
                   DeviceNotificationsButton(brandIds: account.brandIds),
+                if (live && customer)
+                  FilledButton.icon(
+                    style: activityButtonStyle.copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+                    ),
+                    icon: const Icon(Icons.add_circle_outline, size: 16),
+                    iconAlignment: IconAlignment.end,
+                    label: Text(
+                      _balance == null ? 'Wallet' : formatPaise(_balance!),
+                    ),
+                    onPressed: () => setState(() {
+                      final index = tabs.indexWhere(
+                        (tab) => tab.label == 'Wallet',
+                      );
+                      _visitedTabs.add(index);
+                      selected = index;
+                    }),
+                  ),
                 if (widget.profileToken case final token?)
                   _ProfileButton(
                     token: token,
                     host: !customer,
                     account: account,
                     onDiscover: customer ? discover : null,
+                    avatarUrl: customer ? _avatar : null,
+                    onReturn: customer ? _refreshHeader : null,
                     onHostApproved: (account) {
                       if (!context.mounted) return;
                       final roleRoute = ModalRoute.of(context);
@@ -275,20 +391,6 @@ class _RoleHomeState extends State<_RoleHome> {
                         ),
                       );
                     },
-                  ),
-                if (live && customer)
-                  IconButton(
-                    tooltip: 'Recent calls',
-                    icon: const Icon(Icons.history),
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => RecentCalls(
-                          token: token,
-                          account: account,
-                          onDiscover: discover,
-                        ),
-                      ),
-                    ),
                   ),
               ],
             ),
@@ -304,10 +406,13 @@ class _RoleHomeState extends State<_RoleHome> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
-        onDestinationSelected: (index) => setState(() {
-          _visitedTabs.add(index);
-          selected = index;
-        }),
+        onDestinationSelected: (index) {
+          setState(() {
+            _visitedTabs.add(index);
+            selected = index;
+          });
+          if (index == 0) _refreshHeader();
+        },
         destinations: [
           for (final tab in tabs)
             NavigationDestination(icon: Icon(tab.icon), label: tab.label),

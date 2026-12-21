@@ -94,6 +94,13 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     ]);
     await db.collection("host_availability").insertOne({ id: "presence", hostId, online: true, chatEnabled: false,
       audioEnabled: true, videoEnabled: false, lastSeenAt: new Date(), createdAt });
+    await db.collection("verification_reviews").insertOne({
+      userId: hostId, kind: "host", status: "approved", applicationDetails: { gender: "woman" },
+    });
+    const random = await (await browse("customer", "1", "&random=true&languageIds=en&gender=woman&minRatePaise=500&maxRatePaise=750&service=audio&unit=minute")).json();
+    assert.deepEqual(random.hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
+    assert.equal(random.nextPage, null);
+    assert.deepEqual((await (await browse("customer", "1", "&random=true&gender=man")).json()).hosts, []);
     const filtered = "&state=gujarat&district=surat&languageId=en&categoryId=friendship&minimumRating=4&service=audio&unit=minute&maxRatePaise=750&availableOnly=true";
     assert.equal((await browse("customer", "1", "&maxRatePaise=750")).status, 400);
     const match = await (await browse("customer", "1", filtered)).json();
@@ -122,8 +129,8 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     assert.equal(profile.status, 200);
     assert.deepEqual(await profile.json(), {
       hostId, displayName: hostId, bio: "Host bio", location: { state: "Gujarat", district: "Surat" },
-      languages: ["English"], categories: ["Friendship"], rating: 4.5, ratingCount: 2,
-      brandId: "shared", brandIds: ["shared"], availableServices: [],
+      languages: ["English"], categories: ["Friendship"], rating: 4.5, ratingCount: 2, age: 30, avatarUrl,
+      brandId: "shared", brandIds: ["shared"], availableServices: [], reviews: [],
       rates: [{ service: "audio", rateVersion: 2, amountPaise: 750, currency: "INR", unit: "minute", enabled: true }],
     });
     assert.equal((await detail("suspended")).status, 404);

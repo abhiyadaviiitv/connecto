@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
+import '../design/customer_activity.dart';
 import 'host_card.dart';
 import 'host_detail_screen.dart';
 import 'host_filters.dart';
@@ -29,6 +30,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   int? _nextPage;
   int _retryPage = 1;
   bool _loading = false;
+  bool _matching = false;
   String? _error;
 
   @override
@@ -69,9 +71,10 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 
   Future<void> _openFilters() async {
-    final filters = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => HostFilters(options: _options, current: _filters),
+    final filters = await Navigator.of(context).push<Map<String, String>>(
+      MaterialPageRoute(
+        builder: (_) => HostFilters(options: _options, current: _filters),
+      ),
     );
     if (!mounted || filters == null) return;
     await _applyFilters(filters);
@@ -87,6 +90,62 @@ class _CustomerHomeState extends State<CustomerHome> {
     await _load(1);
   }
 
+  Future<void> _openHost(DiscoveredHost host, {bool audioFirst = false}) async {
+    final blocked = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => HostDetailScreen(
+          token: widget.token,
+          hostId: host.id,
+          avatarUrl: host.avatarUrl,
+          account: widget.account,
+          audioFirst: audioFirst,
+        ),
+      ),
+    );
+    if (mounted && blocked == true) {
+      setState(() => _hosts.remove(host.id));
+      await _load(1);
+    }
+  }
+
+  Future<void> _match() async {
+    if (_matching) return;
+    setState(() => _matching = true);
+    try {
+      final result = await AuthClient(_http)
+          .discoverHosts(widget.token, 1, filters: const {'random': 'true'});
+      if (!mounted) return;
+      final match = result.hosts.firstOrNull;
+      if (match == null)
+        throw const SignInFailure(
+          'No experts are available for an audio call right now.',
+        );
+      await _openHost(match, audioFirst: true);
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is SignInFailure
+                  ? error.message
+                  : 'Could not find an available expert.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _matching = false);
+    }
+  }
+
+  void _category(String? id, {bool featured = false}) {
+    final filters = Map.of(_filters)
+      ..remove('categoryId')
+      ..remove('featuredOnly');
+    if (id != null) filters['categoryId'] = id;
+    if (featured) filters['featuredOnly'] = 'true';
+    _applyFilters(filters);
+  }
+
   @override
   void dispose() {
     _http.close();
@@ -96,125 +155,152 @@ class _CustomerHomeState extends State<CustomerHome> {
   @override
   Widget build(BuildContext context) {
     final nextPage = _nextPage;
-    return RefreshIndicator(
-      onRefresh: () => _load(1),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
+    return ActivityFeed(
+      refresh: () => _load(1),
+      children: [
+        Card(
+          color: const Color(0xFFF4DBFA),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Connect & Make Friends',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: activityInk,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'See the rate before you call.',
+                        style: TextStyle(color: activityMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  style: activityButtonStyle,
+                  onPressed: _matching ? null : _match,
+                  icon: const Icon(Icons.shuffle, size: 18),
+                  label: Text(_matching ? 'Matching...' : 'Random Call'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
+          child: Row(
             children: [
+              Expanded(
+                child: Text(
+                  _filters['featuredOnly'] == 'true' || _filters.isEmpty
+                      ? 'Featured Experts'
+                      : 'Discover Experts',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: activityInk,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
               OutlinedButton.icon(
                 onPressed: _loading ? null : _openFilters,
                 icon: const Icon(Icons.tune, size: 18),
-                label: Text(
-                  _filters.isEmpty ? 'Filters' : 'Filters (${_filters.length})',
-                ),
+                label: const Text('Filters'),
               ),
-              FilterChip(
-                label: const Text('Available now'),
-                selected: _filters['availableOnly'] == 'true',
-                onSelected: _loading
-                    ? null
-                    : (selected) {
-                        final filters = Map.of(_filters);
-                        if (selected) {
-                          filters['availableOnly'] = 'true';
-                        } else {
-                          filters.remove('availableOnly');
-                        }
-                        _applyFilters(filters);
-                      },
-              ),
-              for (final item in _options.languages.entries.take(4))
-                FilterChip(
-                  label: Text(item.value),
-                  selected: _filters['languageId'] == item.key,
-                  onSelected: _loading
-                      ? null
-                      : (selected) {
-                          final filters = Map.of(_filters);
-                          if (selected) {
-                            filters['languageId'] = item.key;
-                          } else {
-                            filters.remove('languageId');
-                          }
-                          _applyFilters(filters);
-                        },
-                ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (!_loading && _error == null && _hosts.isEmpty)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.search_off),
-                title: Text(
-                  _filters.isEmpty
-                      ? 'No hosts to browse'
-                      : 'No hosts match these filters',
-                ),
-                subtitle: Text(
-                  _filters.isEmpty
-                      ? 'Pull down to refresh.'
-                      : 'Change your filters to broaden the search.',
-                ),
-                trailing: _filters.isEmpty
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('All'),
+                selected:
+                    !_filters.containsKey('categoryId') &&
+                    _filters['featuredOnly'] != 'true',
+                onSelected: _loading ? null : (_) => _category(null),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Star'),
+                selected: _filters['featuredOnly'] == 'true',
+                onSelected: _loading
                     ? null
-                    : TextButton(
-                        onPressed: () {
-                          _applyFilters(const {});
-                        },
-                        child: const Text('Clear'),
-                      ),
+                    : (_) => _category(null, featured: true),
               ),
-            ),
-          for (final host in _hosts.values)
-            DiscoveryHostCard(
-              host: host,
-              onOpen: () async {
-                final blocked = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(
-                    builder: (_) => HostDetailScreen(
-                      token: widget.token,
-                      hostId: host.id,
-                      account: widget.account,
+              for (final item in _options.categories.entries) ...[
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text(item.value),
+                  selected: _filters['categoryId'] == item.key,
+                  onSelected: _loading ? null : (_) => _category(item.key),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (!_loading && _error == null && _hosts.isEmpty)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.search_off),
+              title: Text(
+                _filters.isEmpty
+                    ? 'No hosts to browse'
+                    : 'No hosts match these filters',
+              ),
+              subtitle: Text(
+                _filters.isEmpty
+                    ? 'Pull down to refresh.'
+                    : 'Change your filters to broaden the search.',
+              ),
+              trailing: _filters.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: () {
+                        _applyFilters(const {});
+                      },
+                      child: const Text('Clear'),
                     ),
-                  ),
-                );
-                if (mounted && blocked == true) {
-                  setState(() => _hosts.remove(host.id));
-                  await _load(1);
-                }
-              },
             ),
-          if (_error case final error?)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+          ),
+        for (final host in _hosts.values)
+          DiscoveryHostCard(
+            host: host,
+            onOpen: () => _openHost(host),
+            onCall: () => _openHost(host, audioFirst: true),
+          ),
+        if (_error case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_error != null)
-            TextButton(
-              onPressed: () => _load(_retryPage),
-              child: const Text('Retry'),
-            )
-          else if (nextPage != null)
-            TextButton(
-              onPressed: () => _load(nextPage),
-              child: const Text('Load more'),
-            ),
-        ],
-      ),
+          ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_error != null)
+          TextButton(
+            onPressed: () => _load(_retryPage),
+            child: const Text('Retry'),
+          )
+        else if (nextPage != null)
+          TextButton(
+            onPressed: () => _load(nextPage),
+            child: const Text('Load more'),
+          ),
+      ],
     );
   }
 }

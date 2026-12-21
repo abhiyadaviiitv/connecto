@@ -8,11 +8,16 @@ export type HostFilters = {
   state?: string;
   district?: string;
   languageId?: string;
+  languageIds?: string[];
+  gender?: "woman" | "man" | "non_binary" | "self_describe";
+  featuredOnly?: boolean;
+  random?: boolean;
   categoryId?: string;
   minimumRating?: number;
   availableOnly?: boolean;
   service?: "chat" | "audio" | "video";
   unit?: "minute" | "message";
+  minRatePaise?: number;
   maxRatePaise?: number;
 };
 
@@ -26,7 +31,7 @@ type HostListing = HostCard & {
   rating: number | null; ratingCount: number; status: "offline" | "busy" | "available" | "online";
   rates: { service: string; unit: string; amountPaise: number }[];
 };
-type HostDetails = HostCard & { categories: string[]; rating: number | null; ratingCount: number; brandIds: string[] };
+type HostDetails = HostCard & { avatarUrl?: string; age: number | null; categories: string[]; rating: number | null; ratingCount: number; brandIds: string[] };
 
 const pageSize = 20;
 const rating = { $cond: [{ $gt: ["$ratingCount", 0] }, { $divide: ["$ratingSum", "$ratingCount"] }, null] };
@@ -132,7 +137,9 @@ function listingFields(now: Date): Document {
 const exactText = (value: string) => ({ $regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" });
 
 export async function discoverHosts(db: Db, account: Account, filters: HostFilters) {
-  const { page, state, district, languageId, categoryId, minimumRating, availableOnly, service, unit, maxRatePaise } = filters;
+  const { page, state, district, languageId, languageIds, categoryId, minimumRating, availableOnly, service, unit,
+    minRatePaise, maxRatePaise, gender, featuredOnly, random } = filters;
+  const selectedLanguages = languageIds ?? (languageId ? [languageId] : []);
   const [brandIds, languages, categories] = await Promise.all([
     enabledBrands(db, account),
     db.collection("languages").find({ enabled: true }, { projection: { _id: 0, id: 1, label: 1 } }).sort({ label: 1, id: 1 }).toArray(),
@@ -146,18 +153,25 @@ export async function discoverHosts(db: Db, account: Account, filters: HostFilte
     { $sort: { state: 1, district: 1 } },
   ]).toArray() : [];
   const options = { languages, categories, locations };
-  if (!brandIds.length || (languageId && !languages.some(({ id }) => id === languageId)) ||
+  if (!brandIds.length || selectedLanguages.some(selected => !languages.some(({ id }) => id === selected)) ||
     (categoryId && !categories.some(({ id }) => id === categoryId))) return { hosts: [], nextPage: null, options };
 
   const now = new Date();
   const rows = await db.collection("host_profiles").aggregate<HostListing>([
     { $match: { approvalStatus: "approved", ...(state ? { "location.state": exactText(state) } : {}),
-      ...(district ? { "location.district": exactText(district) } : {}), ...(languageId ? { languageIds: languageId } : {}),
+      ...(district ? { "location.district": exactText(district) } : {}), ...(selectedLanguages.length ? { languageIds: { $in: selectedLanguages } } : {}),
+      ...(featuredOnly ? { featured: true } : {}),
       ...(categoryId ? { categoryIds: categoryId } : {}),
       ...(minimumRating === undefined ? {} : { $expr: { $gte: [rating, minimumRating] } }),
     } },
     { $sort: { featured: -1, id: 1 } },
     ...visibleHosts(db, account, brandIds),
+    ...(gender ? [
+      { $lookup: { from: "verification_reviews", localField: "userId", foreignField: "userId", as: "matchGender",
+        pipeline: [{ $match: { kind: "host", status: "approved", "applicationDetails.gender": gender } },
+          { $limit: 1 }, { $project: { _id: 1 } }] } },
+      { $match: { "matchGender.0": { $exists: true } } },
+    ] : []),
     ...(availableOnly ? [
       presenceLookup(now, service),
       { $match: { presence: { $elemMatch: { $or: [{ chatEnabled: true }, { audioEnabled: true }, { videoEnabled: true }] } } } },
@@ -166,12 +180,15 @@ export async function discoverHosts(db: Db, account: Account, filters: HostFilte
     ...(service ? [
       { $lookup: { from: "service_rates", localField: "userId", foreignField: "hostId", as: "matchingRates", pipeline: [
         { $match: { service, enabled: true, ...(unit ? { unit } : {}),
-          ...(maxRatePaise === undefined ? {} : { amountPaise: { $lte: maxRatePaise } }) } },
+          ...(minRatePaise === undefined && maxRatePaise === undefined ? {} : { amountPaise: {
+            ...(minRatePaise === undefined ? {} : { $gte: minRatePaise }),
+            ...(maxRatePaise === undefined ? {} : { $lte: maxRatePaise }),
+          } }) } },
         { $project: { _id: 1 } },
       ] } },
       { $match: { "matchingRates.0": { $exists: true } } },
     ] : []),
-    { $skip: (page - 1) * pageSize }, { $limit: pageSize + 1 },
+    ...(random ? [{ $sample: { size: 1 } }] : [{ $skip: (page - 1) * pageSize }, { $limit: pageSize + 1 }]),
     catalog("languages", "languageIds", "languageCatalog"),
     catalog("categories", "categoryIds", "categoryCatalog"),
     ...(!availableOnly ? [presenceLookup(now), reservationLookup(now)] : []),
@@ -191,7 +208,8 @@ export async function getDiscoveredHost(db: Db, account: Account, hostId: string
     { $match: { userId: hostId, approvalStatus: "approved" } },
     ...visibleHosts(db, account, brandIds),
     catalog("languages", "languageIds", "languageCatalog"), catalog("categories", "categoryIds", "categoryCatalog"),
-    { $project: { ...cardFields, categories: "$categoryCatalog.label", rating, ratingCount: 1,
+    { $project: { ...cardFields, avatarUrl: { $ifNull: ["$host.avatarUrl", "$avatarUrl"] },
+      age: listingFields(new Date()).age, categories: "$categoryCatalog.label", rating, ratingCount: 1,
       brandIds: { $setIntersection: ["$host.brandIds", { $literal: brandIds }] } } },
   ]).next();
 }
