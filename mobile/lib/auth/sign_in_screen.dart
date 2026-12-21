@@ -70,9 +70,12 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       await _presentAccount(account, email: email);
     } finally {
-      await DeviceNotifications.instance.stop();
-      final firebase = await NativeProviders.auth();
-      await firebase.signOut();
+      try {
+        await DeviceNotifications.instance.stop();
+      } finally {
+        final firebase = await NativeProviders.auth();
+        await firebase.signOut();
+      }
     }
   }
 

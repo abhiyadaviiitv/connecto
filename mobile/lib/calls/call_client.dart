@@ -52,6 +52,7 @@ class CallHistoryEntry {
       hostId = data['hostId'] as String,
       service = data['service'] as String,
       status = data['status'] as String,
+      connectedSeconds = (data['connectedSeconds'] as int?) ?? 0,
       createdAt = DateTime.parse(data['createdAt'] as String);
 
   final String id;
@@ -59,6 +60,7 @@ class CallHistoryEntry {
   final String service;
   final String status;
   final DateTime createdAt;
+  final int connectedSeconds;
 }
 
 class CallClient {

@@ -80,10 +80,12 @@ void main() {
       expect(find.text('₹5.00'), findsOneWidget);
       expect(find.text('₹100.00'), findsOneWidget);
       await tester.tap(find.text('Standard'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Balance'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(
-        find.text('Price ₹100.00\nWallet credit ₹100.00\nBonus ₹10.00'),
+        find.text('Price ₹100.00\nWallet credit ₹110.00\nBonus ₹10.00'),
         findsOneWidget,
       );
       expect(posted, 0);
@@ -219,10 +221,17 @@ void main() {
           await tester.tap(find.text('Review amount'));
         } else {
           await tester.tap(find.text('Standard'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Add Balance'));
         }
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.tap(find.text('Pay with Razorpay'));
+        await tester.tap(
+          find.widgetWithText(
+            FilledButton,
+            'Pay ' + (custom ? '₹7.75' : '₹5.00') + ' with Razorpay',
+          ),
+        );
         await tester.pumpAndSettle();
         expect(checks, 1);
         expect(find.text('Recharge pending'), findsOneWidget);

@@ -109,10 +109,14 @@ class _ProfileButton extends StatelessWidget {
     required this.token,
     required this.host,
     this.onHostApproved,
+    this.account,
+    this.onDiscover,
   });
 
   final String token;
   final bool host;
+  final SignedInAccount? account;
+  final VoidCallback? onDiscover;
   final ValueChanged<SignedInAccount>? onHostApproved;
 
   @override
@@ -124,6 +128,8 @@ class _ProfileButton extends StatelessWidget {
         builder: (_) => ProfileScreen(
           token: token,
           host: host,
+          account: account,
+          onDiscover: onDiscover,
           onHostApproved: onHostApproved,
         ),
       ),
@@ -161,6 +167,13 @@ class _RoleHomeState extends State<_RoleHome> {
     final account = widget.account;
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final live = !widget.isPreview && token != null && account != null;
+    final roleRoute = ModalRoute.of(context);
+    void discover() {
+      Navigator.of(context)
+          .popUntil((route) => route == roleRoute || route.isFirst);
+      setState(() => selected = 0);
+    }
+
     final tabs =
         <({String label, IconData icon, Widget body, bool ownsAppBar})>[
           (
@@ -194,13 +207,13 @@ class _RoleHomeState extends State<_RoleHome> {
               (
                 label: 'Wallet',
                 icon: Icons.account_balance_wallet_outlined,
-                body: const RechargeScreen(),
+                body: RechargeScreen(showBack: false, onDiscover: discover),
                 ownsAppBar: true,
               ),
               (
                 label: 'Settings',
                 icon: Icons.settings_outlined,
-                body: CustomerSettings(token: token),
+                body: CustomerSettings(token: token, onBack: discover),
                 ownsAppBar: true,
               ),
             ] else ...[
@@ -247,6 +260,8 @@ class _RoleHomeState extends State<_RoleHome> {
                   _ProfileButton(
                     token: token,
                     host: !customer,
+                    account: account,
+                    onDiscover: customer ? discover : null,
                     onHostApproved: (account) {
                       if (!context.mounted) return;
                       final roleRoute = ModalRoute.of(context);
@@ -267,9 +282,10 @@ class _RoleHomeState extends State<_RoleHome> {
                     icon: const Icon(Icons.history),
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => Scaffold(
-                          appBar: AppBar(title: const Text('Recent calls')),
-                          body: const RecentCalls(),
+                        builder: (_) => RecentCalls(
+                          token: token,
+                          account: account,
+                          onDiscover: discover,
                         ),
                       ),
                     ),

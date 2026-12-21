@@ -1,7 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../design/connecto_theme.dart';
 import 'host_application_screen.dart';
+import 'profile_transactions.dart';
+import '../design/money.dart';
+import '../privacy/privacy_client.dart';
+import '../privacy/privacy_copy.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -18,11 +26,17 @@ class ProfileScreen extends StatefulWidget {
     required this.token,
     required this.host,
     this.onHostApproved,
+    this.account,
+    this.onDiscover,
+    this.client,
     super.key,
   });
 
   final String token;
   final bool host;
+  final SignedInAccount? account;
+  final VoidCallback? onDiscover;
+  final http.Client? client;
   final ValueChanged<SignedInAccount>? onHostApproved;
 
   @override
@@ -30,7 +44,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _http = http.Client();
+  late final _http = widget.client ?? http.Client();
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _bio = TextEditingController();
@@ -46,10 +60,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _avatarUrl;
   DateTime? _memberSince;
   String? _approvalStatus;
+  String? _locale;
+  bool _savingLanguage = false;
+  late Future<int> _balance;
+  static final _storeUrl = Uri.tryParse(
+    const String.fromEnvironment('CONNECTO_STORE_URL'),
+  );
+  static const _supportEmail = String.fromEnvironment('CONNECTO_SUPPORT_EMAIL');
+
+  Future<int> _loadBalance() async {
+    final response = await _http
+        .get(
+          AuthClient.endpoint('/api/wallet/balance'),
+          headers: {'Authorization': 'Bearer ${widget.token}'},
+        )
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) throw const FormatException();
+    return (jsonDecode(response.body) as Map<String, dynamic>)['totalPaise']
+        as int;
+  }
+
+  Future<void> _loadLanguage() async {
+    try {
+      final result = await PrivacyClient(_http).load();
+      if (mounted) setState(() => _locale = result.locale);
+    } catch (_) {
+      // Profile details and wallet remain useful while privacy is unavailable.
+    }
+  }
+
+  Future<void> _changeLanguage() async {
+    if (_savingLanguage) return;
+    final locale = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Change language'),
+        children: [
+          for (final option in privacyLanguages.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, option.key),
+              child: Text(option.value),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || locale == null || locale == _locale) return;
+    setState(() => _savingLanguage = true);
+    try {
+      final updated = await PrivacyClient(_http).load(locale: locale);
+      if (mounted) setState(() => _locale = updated.locale);
+    } catch (_) {
+      if (mounted) _notice('Could not save your language. Try again.');
+    } finally {
+      if (mounted) setState(() => _savingLanguage = false);
+    }
+  }
+
+  void _notice(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _launch(Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // An external app may be unavailable.
+    }
+    if (mounted) _notice('Could not open the link.');
+  }
+
+  Future<void> _openWallet() async {
+    await _open(RechargeScreen(onDiscover: widget.onDiscover));
+    if (mounted) setState(() => _balance = _loadBalance());
+  }
 
   @override
   void initState() {
     super.initState();
+    if (!widget.host) _balance = _loadBalance();
+    _loadLanguage();
     _load();
   }
 
@@ -95,7 +184,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving || _uploading || !(_form.currentState?.validate() ?? false))
+      return;
+    if (_state.text.trim().isEmpty != _district.text.trim().isEmpty) {
+      setState(() => _error = 'Choose your city or district.');
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = true;
@@ -103,7 +197,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     final state = _state.text.trim();
     try {
-      await AuthClient(_http).profile(
+      final saved = await AuthClient(_http).profile(
         widget.token,
         changes: {
           'displayName': _name.text.trim(),
@@ -115,7 +209,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         },
       );
       if (!mounted) return;
-      setState(() => _editing = false);
+      setState(() {
+        _name.text = saved['displayName'] as String;
+        _bio.text = saved['bio'] as String;
+        _editing = false;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Profile saved.')));
     } catch (error) {
@@ -163,11 +261,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Widget _avatar() {
+  Widget _avatar({double size = 76}) {
     final uri = Uri.tryParse(_avatarUrl ?? '');
     return ClipOval(
       child: SizedBox.square(
-        dimension: 76,
+        dimension: size,
         child: uri?.scheme == 'https'
             ? Image.network(
                 uri.toString(),
@@ -187,7 +285,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
   );
 
-  void _open(Widget screen) =>
+  Future<void> _open(Widget screen) =>
       Navigator.of(context)
           .push<void>(MaterialPageRoute(builder: (_) => screen));
 
@@ -195,7 +293,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final theme = Theme.of(context);
     final date = _memberSince;
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Card(
           child: Padding(
@@ -225,22 +323,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     textAlign: TextAlign.center,
                   ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
+                Row(
                   children: [
-                    FilledButton.icon(
-                      onPressed: () => setState(() => _editing = true),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit profile'),
-                    ),
-                    if (!widget.host)
-                      OutlinedButton.icon(
-                        onPressed: () => _open(const RechargeScreen()),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add balance'),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () => setState(() => _editing = true),
+                        child: const Text(
+                          'Edit Profile',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
+                    ),
+                    if (!widget.host) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: _openWallet,
+                          child: const Text(
+                            'Add Balance',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -249,11 +362,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         if (!widget.host) ...[
           const SizedBox(height: 12),
-          Container(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
+          Material(
+            color: theme.colorScheme.primaryContainer,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
+              side: BorderSide(
                 color: theme.colorScheme.primary.withValues(alpha: 0.25),
               ),
             ),
@@ -294,63 +407,443 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (!widget.host) ...[
-                _shortcutTile(Icons.history, 'Recent calls', const RecentCalls()),
-                Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                _shortcutTile(
-                  Icons.account_balance_wallet_outlined,
-                  'Wallet and transactions',
-                  const RechargeScreen(),
-                ),
-                Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                _shortcutTile(
-                  Icons.settings_outlined,
-                  'Settings',
-                  CustomerSettings(token: widget.token, showProfile: false),
-                ),
-                Divider(height: 1, color: theme.colorScheme.outlineVariant),
-              ],
-              _shortcutTile(
-                Icons.privacy_tip_outlined,
-                'Language and privacy',
-                const PrivacyScreen(),
+        const SizedBox(height: 12),
+        if (!widget.host) ...[
+          _shortcut(
+            Icons.history,
+            'Recents',
+            () => _open(
+              RecentCalls(
+                token: widget.token,
+                account: widget.account,
+                onDiscover: widget.onDiscover,
               ),
+            ),
+          ),
+          _shortcut(
+            Icons.swap_horiz,
+            'Transactions',
+            () => _open(ProfileTransactions(onDiscover: widget.onDiscover)),
+          ),
+        ],
+        _shortcut(
+          Icons.translate,
+          'Change language',
+          _changeLanguage,
+          detail: _savingLanguage ? 'Saving' : privacyLanguages[_locale],
+        ),
+        if (_storeUrl case final url?
+            when url.scheme == 'https' && url.host.isNotEmpty) ...[
+          _shortcut(Icons.star_outline, 'Rate Connecto', () => _launch(url)),
+          _shortcut(Icons.share_outlined, 'Copy app link', () async {
+            await Clipboard.setData(ClipboardData(text: url.toString()));
+            if (mounted) _notice('App link copied.');
+          }),
+        ],
+        if (_supportEmail.contains('@'))
+          _shortcut(
+            Icons.mail_outline,
+            'Contact us',
+            () => _launch(Uri(scheme: 'mailto', path: _supportEmail)),
+          ),
+        if (widget.host)
+          _shortcut(
+            Icons.privacy_tip_outlined,
+            'Privacy',
+            () => _open(const PrivacyScreen()),
+          ),
+        const SizedBox(height: 10),
+        Text.rich(
+          TextSpan(
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(
+                  Icons.verified_user_outlined,
+                  size: 16,
+                  color: theme.colorScheme.secondary,
+                ),
+              ),
+              const TextSpan(text: '  Safe and secure sign-in'),
             ],
+          ),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.secondary,
           ),
         ),
       ],
     );
   }
 
-  Widget _shortcutTile(IconData icon, String label, Widget screen) => ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(label),
-    trailing: Icon(
-      Icons.chevron_right,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget _shortcut(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    String? detail,
+  }) => Card(
+    child: ListTile(
+      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      title: Text(label),
+      trailing: detail == null ? const Icon(Icons.chevron_right) : Text(detail),
+      onTap: onTap,
     ),
-    onTap: () => _open(screen),
   );
 
-  String? _validateLocation(String? value, TextEditingController other) {
-    return (value ?? '').trim().isEmpty && other.text.trim().isNotEmpty
-        ? 'Enter both state and district.'
-        : null;
+  Map<String, List<String>>? _districtCatalog;
+
+  Future<void> _pickLocation({required bool state}) async {
+    try {
+      if (_districtCatalog == null) {
+        final json = await rootBundle.loadString(
+          'assets/profile/india-districts.json',
+        );
+        _districtCatalog = (jsonDecode(json) as Map<String, dynamic>).map(
+          (name, districts) =>
+              MapEntry(name, List<String>.from(districts as List)),
+        );
+      }
+    } catch (_) {
+      if (mounted) _notice('Could not load locations. Try again.');
+      return;
+    }
+    if (!mounted || !_editing) return;
+    final catalog = _districtCatalog!;
+    final currentState = _state.text;
+    final stateKey = catalog.keys
+        .where(
+          (name) => name.toLowerCase() == currentState.trim().toLowerCase(),
+        )
+        .firstOrNull;
+    final saved = state ? currentState : _district.text;
+    final values = <String>{
+      ...state ? catalog.keys : (catalog[stateKey] ?? const <String>[]),
+      if (saved.isNotEmpty) saved,
+    }.toList()..sort();
+    var query = '';
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final matches = values
+              .where((value) => value.toLowerCase().contains(query))
+              .toList();
+          return AlertDialog(
+            title: Text(
+              state ? 'Select state or UT' : 'Select city or district',
+            ),
+            content: SizedBox(
+              width: 360,
+              height: 320,
+              child: Column(
+                children: [
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Search locations',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (value) =>
+                        update(() => query = value.trim().toLowerCase()),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: matches.isEmpty
+                        ? const Center(child: Text('No matching locations.'))
+                        : ListView.builder(
+                            itemCount: matches.length,
+                            itemBuilder: (context, index) => ListTile(
+                              title: Text(matches[index]),
+                              selected: matches[index] == saved,
+                              onTap: () =>
+                                  Navigator.pop(context, matches[index]),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              if (state && currentState.isNotEmpty)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, ''),
+                  child: const Text('Clear location'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || !_editing || choice == null || choice == saved) return;
+    setState(() {
+      if (state) {
+        _state.text = choice;
+        _district.clear();
+      } else {
+        _district.text = choice;
+      }
+      _error = null;
+    });
+  }
+
+  InputDecoration _editDecoration(IconData icon, {bool dropdown = false}) =>
+      InputDecoration(
+        filled: true,
+        fillColor: Colors.white,
+        prefixIcon: Icon(icon),
+        suffixIcon: dropdown ? const Icon(Icons.keyboard_arrow_down) : null,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+      );
+
+  Widget _editField(String label, Widget child) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 3, bottom: 4),
+          child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+        ),
+        child,
+      ],
+    ),
+  );
+
+  Widget _editSelector(String value, IconData icon, VoidCallback? open) =>
+      Semantics(
+        button: true,
+        enabled: open != null,
+        child: ExcludeFocus(
+          excluding: open == null,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: open,
+            child: InputDecorator(
+              decoration: _editDecoration(
+                icon,
+                dropdown: true,
+              ).copyWith(enabled: open != null),
+              child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        ),
+      );
+
+  Widget _editor(Map<String, String> languages) {
+    final busy = _saving || _uploading;
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(top: 8, bottom: 24),
+        child: Center(
+          child: SizedBox(
+            width: (constraints.maxWidth * .90).clamp(0.0, 480.0),
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Stack(
+                      children: [
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: _avatar(size: 112),
+                          ),
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                Icons.camera_alt_outlined,
+                                color: colors.onPrimary,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: busy ? null : _uploadPhoto,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: Text(
+                        _uploading ? 'Uploading photo' : 'Change photo',
+                      ),
+                    ),
+                  ),
+                  _editField(
+                    'Display name',
+                    TextFormField(
+                      controller: _name,
+                      enabled: !busy,
+                      maxLength: 80,
+                      buildCounter: (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        maxLength,
+                      }) => null,
+                      decoration: _editDecoration(Icons.person_outline),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Enter a display name.'
+                          : null,
+                    ),
+                  ),
+                  _editField(
+                    'Bio',
+                    TextFormField(
+                      controller: _bio,
+                      enabled: !busy,
+                      maxLength: 500,
+                      minLines: 1,
+                      maxLines: 2,
+                      buildCounter: (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        maxLength,
+                      }) => null,
+                      decoration: _editDecoration(Icons.edit_outlined),
+                      validator: (value) =>
+                          widget.host && (value ?? '').trim().isEmpty
+                          ? 'Enter a bio for your host profile.'
+                          : null,
+                    ),
+                  ),
+                  _editField(
+                    'State',
+                    _editSelector(
+                      _state.text.isEmpty ? 'Select state or UT' : _state.text,
+                      Icons.location_on_outlined,
+                      busy ? null : () => _pickLocation(state: true),
+                    ),
+                  ),
+                  _editField(
+                    'City or district',
+                    _editSelector(
+                      _state.text.isEmpty
+                          ? 'Select state first'
+                          : _district.text.isEmpty
+                          ? 'Select city or district'
+                          : _district.text,
+                      Icons.location_city_outlined,
+                      busy || _state.text.isEmpty
+                          ? null
+                          : () => _pickLocation(state: false),
+                    ),
+                  ),
+                  _editField(
+                    'Language',
+                    _editSelector(
+                      _selected.isEmpty
+                          ? 'Select languages'
+                          : _selected
+                                .map((id) => languages[id] ?? id)
+                                .join(', '),
+                      Icons.translate,
+                      busy || languages.isEmpty
+                          ? null
+                          : () => _pickProfileLanguages(languages),
+                    ),
+                  ),
+                  if (_error case final error?)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(error, style: TextStyle(color: colors.error)),
+                    ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                    onPressed: busy ? null : _save,
+                    child: Text(_saving ? 'Saving' : 'Save Profile'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickProfileLanguages(Map<String, String> languages) async {
+    final draft = Set<String>.of(_selected);
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Select languages'),
+          content: SizedBox(
+            width: 320,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final language in languages.entries)
+                  CheckboxListTile(
+                    title: Text(language.value),
+                    value: draft.contains(language.key),
+                    onChanged:
+                        draft.length >= 10 && !draft.contains(language.key)
+                        ? null
+                        : (selected) => update(() {
+                            if (selected == true) {
+                              draft.add(language.key);
+                            } else {
+                              draft.remove(language.key);
+                            }
+                          }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, draft),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && result != null) {
+      setState(
+        () => _selected
+          ..clear()
+          ..addAll(result),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _http.close();
+    if (widget.client == null) _http.close();
     for (final controller in [_name, _bio, _state, _district]) {
       controller.dispose();
     }
@@ -362,7 +855,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final languages = _languages;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_editing ? 'Edit profile' : 'My profile'),
+        title: Text(_editing ? 'Edit Profile' : 'My Profile'),
+        actions: [
+          if (_editing)
+            TextButton(
+              onPressed: _saving || _uploading ? null : _save,
+              child: const Text('Done'),
+            ),
+          if (!_editing && !widget.host) ...[
+            FutureBuilder<int>(
+              future: _balance,
+              builder: (context, snapshot) => FilledButton.icon(
+                onPressed: _openWallet,
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.add_circle, size: 18),
+                label: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 105),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      snapshot.hasData ? formatPaise(snapshot.data!) : 'Wallet',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () async {
+                await _open(
+                  CustomerSettings(token: widget.token, showProfile: false),
+                );
+                if (mounted) await _loadLanguage();
+              },
+            ),
+          ],
+        ],
         leading: _editing
             ? IconButton(
                 icon: const BackButtonIcon(),
@@ -395,107 +928,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 )
               : !_editing
               ? _summary()
-              : Form(
-                  key: _form,
-                  child: ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: [
-                      const ScreenIntro(
-                        icon: Icons.person_outline,
-                        title: 'Profile details',
-                      ),
-                      Center(child: _avatar()),
-                      TextButton.icon(
-                        onPressed: _uploading || _saving ? null : _uploadPhoto,
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: Text(_uploading ? 'Uploading?' : 'Change photo'),
-                      ),
-                      TextFormField(
-                        controller: _name,
-                        enabled: !_saving,
-                        maxLength: 80,
-                        decoration: const InputDecoration(
-                          labelText: 'Display name',
-                        ),
-                        validator: (value) => (value ?? '').trim().isEmpty
-                            ? 'Enter a display name.'
-                            : null,
-                      ),
-                      TextFormField(
-                        controller: _bio,
-                        enabled: !_saving,
-                        maxLength: 500,
-                        maxLines: 3,
-                        decoration: const InputDecoration(labelText: 'Bio'),
-                        validator: (value) =>
-                            widget.host && (value ?? '').trim().isEmpty
-                            ? 'Enter a bio for your host profile.'
-                            : null,
-                      ),
-                      TextFormField(
-                        controller: _state,
-                        enabled: !_saving,
-                        maxLength: 100,
-                        decoration: const InputDecoration(labelText: 'State'),
-                        validator: (value) =>
-                            _validateLocation(value, _district),
-                      ),
-                      TextFormField(
-                        controller: _district,
-                        enabled: !_saving,
-                        maxLength: 100,
-                        decoration: const InputDecoration(
-                          labelText: 'District',
-                        ),
-                        validator: (value) => _validateLocation(value, _state),
-                      ),
-                      Text(
-                        'Languages',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (languages.isEmpty)
-                        const Text('No languages are currently available.'),
-                      for (final language in languages.entries)
-                        CheckboxListTile(
-                          title: Text(language.value),
-                          value: _selected.contains(language.key),
-                          onChanged:
-                              _saving ||
-                                  (_selected.length >= 10 &&
-                                      !_selected.contains(language.key))
-                              ? null
-                              : (selected) {
-                                  setState(() {
-                                    if (selected == true) {
-                                      _selected.add(language.key);
-                                    } else {
-                                      _selected.remove(language.key);
-                                    }
-                                  });
-                                },
-                        ),
-                      if (_error case final error?)
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            error,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: _saving || _uploading ? null : _save,
-                        child: Text(
-                          _saving
-                              ? 'SavingÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦'
-                              : 'Save profile',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              : _editor(languages),
         ),
       ),
     );

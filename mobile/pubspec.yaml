@@ -32,6 +32,7 @@ flutter:
   uses-material-design: true
   default-flavor: brandA
   assets:
+    - assets/profile/india-districts.json
     - assets/stitch/connecto-mark.png
     - assets/auth/
 dev_dependencies:
