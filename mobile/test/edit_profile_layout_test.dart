@@ -14,6 +14,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       Map<String, dynamic>? saved;
+      var balance = 0;
       final profile = <String, dynamic>{
         'displayName': 'Test member',
         'bio': 'A short bio',
@@ -25,7 +26,7 @@ void main() {
       };
       final client = MockClient((request) async {
         if (request.url.path == '/api/wallet/balance') {
-          return http.Response('{"totalPaise":0}', 200);
+          return http.Response(jsonEncode({'totalPaise': balance}), 200);
         }
         if (request.method == 'PATCH') {
           saved = jsonDecode(request.body) as Map<String, dynamic>;
@@ -41,6 +42,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('₹0.00'), findsOneWidget);
+      balance = 2500;
+      await tester.drag(find.byType(RefreshIndicator), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(find.text('₹25.00'), findsOneWidget);
       await tester.tap(find.text('Edit Profile'));
       await tester.pumpAndSettle();
 
