@@ -34,6 +34,8 @@ const env: NodeJS.ProcessEnv = {
   ONBOARDING_CONSENT_VERSION: "",
   ONBOARDING_TERMS_URL: "",
   ONBOARDING_PRIVACY_URL: "",
+  CONNECTO_ANDROID_DOWNLOAD_URL: "https://downloads.example.invalid/connecto.apk",
+  CONNECTO_IOS_DOWNLOAD_URL: "https://testflight.apple.com/join/EXAMPLE0",
 };
 const children: ReturnType<typeof start>[] = [];
 const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5_000 });
@@ -93,6 +95,13 @@ try {
     }
   }, "production health");
 
+  const publicPage = await fetch(base + "/");
+  assert.equal(publicPage.status, 200);
+  const publicHtml = await publicPage.text();
+  assert.match(publicHtml, /href="https:\/\/downloads\.example\.invalid\/connecto\.apk"/);
+  assert.match(publicHtml, /href="https:\/\/testflight\.apple\.com\/join\/EXAMPLE0"/);
+  assert.match(publicHtml, /href="\/admin"/);
+  console.info("Public app page and configured install links passed.");
   const admin = await fetch(base + "/admin/reconciliation", { redirect: "manual" });
   assert.equal(admin.status, 307);
   assert.equal(new URL(admin.headers.get("location")!, base).pathname, "/admin/login");

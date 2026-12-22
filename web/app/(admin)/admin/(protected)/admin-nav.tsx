@@ -1,9 +1,10 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState, type ReactNode } from "react";
 import type { StaffPermission } from "../../../../src/server/modules/auth/staff-access";
+import { BrandMark } from "../../../brand-mark";
 import { AdminBrand, AdminIcon, type IconName } from "../admin-ui";
 
 type AdminLink = [href: string, label: string, icon: IconName, permission?: StaffPermission];
@@ -38,6 +39,13 @@ export default function AdminShell({ permissions, children }: {
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const prefetched = useRef(new Set<string>());
+  function warm(href: string) {
+    if (href === pathname || prefetched.current.has(href)) return;
+    prefetched.current.add(href);
+    router.prefetch(href, { onInvalidate: () => prefetched.current.delete(href) });
+  }
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const current = groups.flatMap(({ links }) => links).find(([href]) => href === pathname);
@@ -54,7 +62,7 @@ export default function AdminShell({ permissions, children }: {
               <div className="admin-nav-group" key={label}>
                 <p>{label}</p>
                 {visible.map(([href, title, icon]) => (
-                  <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+                  <Link key={href} href={href} prefetch={false} onMouseEnter={() => warm(href)} onFocus={() => warm(href)} aria-current={pathname === href ? "page" : undefined}
                     aria-label={title} title={collapsed ? title : undefined} onClick={() => setMobileOpen(false)}>
                     <AdminIcon name={icon} /><span>{title}</span><NavigationStatus />
                   </Link>
@@ -75,12 +83,15 @@ export default function AdminShell({ permissions, children }: {
           <AdminIcon name={mobileOpen ? "close" : "menu"} />
         </button>
         <nav className="admin-breadcrumb" aria-label="Breadcrumb">
-          <Link href="/admin" onClick={() => setMobileOpen(false)}>Admin</Link>
+          <Link href="/admin" onClick={() => setMobileOpen(false)}>
+            <BrandMark className="admin-brand-icon admin-breadcrumb-logo" />
+            <span>Admin</span>
+          </Link>
           <AdminIcon name="chevron" />
           <span aria-current="page">{current?.[1] ?? "Staff workspace"}</span>
         </nav>
       </header>
-      <main className="admin-content" id="admin-main" tabIndex={-1}>{children}</main>
+      <main className="admin-content" id="admin-main" tabIndex={-1}><div className="admin-route" key={pathname}>{children}</div></main>
     </div>
   );
 }

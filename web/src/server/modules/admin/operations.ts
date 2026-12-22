@@ -7,19 +7,24 @@ import type { StaffPermission } from "../auth/staff-access";
 
 export async function operationalMetrics(db: Db, permissions: StaffPermission[], now = new Date()) {
   const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const openReports = permissions.includes("reports.review")
+    ? db.collection("reports").countDocuments({ status: "open" })
+    : null;
   const metrics: { label: string; value: number }[] = [];
-  if (permissions.includes("accounts.read")) {
-    const [customers, hosts, recent] = await Promise.all([
+  const [counts, reports] = await Promise.all([
+    permissions.includes("accounts.read") ? Promise.all([
       db.collection("users").countDocuments({ role: "customer", accountStatus: "active", isDummy: false }),
       db.collection("users").countDocuments({ role: "host", accountStatus: "active", isDummy: false }),
       db.collection("users").countDocuments({ role: { $in: ["customer", "host"] }, isDummy: false, createdAt: { $gte: since, $lte: now } }),
-    ]);
+    ]) : null,
+    openReports,
+  ]);
+  if (counts) {
+    const [customers, hosts, recent] = counts;
     metrics.push({ label: "Active customers", value: customers }, { label: "Active hosts", value: hosts },
       { label: "New accounts in the last 7 days", value: recent });
   }
-  if (permissions.includes("reports.review")) {
-    metrics.push({ label: "Open reports", value: await db.collection("reports").countDocuments({ status: "open" }) });
-  }
+  if (reports !== null) metrics.push({ label: "Open reports", value: reports });
   return metrics;
 }
 

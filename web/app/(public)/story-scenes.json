@@ -1,0 +1,26 @@
+[
+  {
+    "id": "long-day",
+    "title": "Some days pile up.",
+    "copy": "Deadlines, reminders and one more meeting. By the time work is done, you might still have a lot on your mind.",
+    "alt": "A tired person sits at a laptop as work reminders pile up."
+  },
+  {
+    "id": "quiet-evening",
+    "title": "Then it gets quiet.",
+    "copy": "When the day slows down, you may feel like talking it through or just hearing a friendly voice.",
+    "alt": "The same person sits alone on a couch at night."
+  },
+  {
+    "id": "reach-out",
+    "title": "Start with hello.",
+    "copy": "Find an available host and choose how you want to connect, whether that is a message, an audio call or masked video.",
+    "alt": "The person smiles as they reach for their phone."
+  },
+  {
+    "id": "good-talk",
+    "title": "Make time for a good talk.",
+    "copy": "With Guftugu, you can see a host's rates before you connect and choose a conversation that feels right for you.",
+    "alt": "A phone displays the teal and coral Guftugu call logo."
+  }
+]

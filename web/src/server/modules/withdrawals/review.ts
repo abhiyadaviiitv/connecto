@@ -34,8 +34,7 @@ export function withdrawalDemoEnabled(db: Db) {
   return process.env.NODE_ENV !== "production" && db.databaseName === "connecto_dev";
 }
 
-export async function listWithdrawals(db: Db, status: Status, page: number) {
-  const pageSize = 25;
+export async function listWithdrawals(db: Db, status: Status, page: number, pageSize = 25) {
   const rows = await db.collection<Withdrawal>("withdrawal_requests").find(
     { status },
     { projection: { _id: 0, id: 1, hostId: 1, payoutAccountId: 1, amountPaise: 1, currency: 1, status: 1, operationId: 1, createdAt: 1, reviewedAt: 1, reason: 1 } },

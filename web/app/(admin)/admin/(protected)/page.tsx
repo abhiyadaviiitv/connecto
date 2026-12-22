@@ -1,5 +1,7 @@
-import { AdminIcon, AdminMetric } from "../admin-ui";
+import { AdminIcon, AdminMetric, AdminSkeleton } from "../admin-ui";
 import Link from "next/link";
+import { Suspense } from "react";
+import type { StaffPermission } from "../../../../src/server/modules/auth/staff-access";
 import { redirect } from "next/navigation";
 import { getStaffAccess } from "../../../../src/server/modules/auth/admin";
 import { listHostReviews } from "../../../../src/server/modules/verification/host-review";
@@ -11,27 +13,6 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const access = await getStaffAccess();
   if (!access) redirect("/admin/login");
   const { denied } = await searchParams;
-  const db = getDatabase();
-  const [hosts, withdrawals, metrics] = await Promise.all([
-    access.permissions.includes("hosts.review") ? listHostReviews(db, "pending", 1) : null,
-    access.permissions.includes("withdrawals.review") ? listWithdrawals(db, "pending", 1) : null,
-    operationalMetrics(db, access.permissions),
-  ]);
-  const queues = [
-    ...(hosts ? [{ title: "Host applications", href: "/admin/host-reviews", count: hosts.reviews.length, more: hosts.hasNextPage }] : []),
-    ...(withdrawals ? [{ title: "Withdrawals", href: "/admin/withdrawals", count: withdrawals.withdrawals.length, more: withdrawals.hasNextPage }] : []),
-  ];
-  const pending = [
-    ...(hosts?.reviews ?? []).slice(0, 5).map((row) => ({
-      id: `host-${row.id}`, name: row.displayName, type: "Host application",
-      href: "/admin/host-reviews", date: row.createdAt,
-    })),
-    ...(withdrawals?.withdrawals ?? []).slice(0, 5).map((row) => ({
-      id: `withdrawal-${row.id}`, name: row.hostName, type: row.demo ? "Demo withdrawal" : "Withdrawal",
-      href: "/admin/withdrawals", date: row.createdAt,
-    })),
-  ].sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 5);
-  const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
   return (
     <section className="admin-overview">
       <header className="admin-page-header">
@@ -39,6 +20,37 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <p>Review pending host applications and withdrawal requests.</p>
       </header>
       {denied === "1" && <p role="alert">Your staff role does not have permission to open that page.</p>}
+      <Suspense fallback={<AdminSkeleton label="Loading dashboard figures" />}>
+        <DashboardData permissions={access.permissions} />
+      </Suspense>
+    </section>
+  );
+}
+
+async function DashboardData({ permissions }: { permissions: StaffPermission[] }) {
+  const db = getDatabase();
+  const [hosts, withdrawals, metrics] = await Promise.all([
+    permissions.includes("hosts.review") ? listHostReviews(db, "pending", 1, 5) : null,
+    permissions.includes("withdrawals.review") ? listWithdrawals(db, "pending", 1, 5) : null,
+    operationalMetrics(db, permissions),
+  ]);
+  const queues = [
+    ...(hosts ? [{ title: "Host applications", href: "/admin/host-reviews", count: hosts.reviews.length, more: hosts.hasNextPage }] : []),
+    ...(withdrawals ? [{ title: "Withdrawals", href: "/admin/withdrawals", count: withdrawals.withdrawals.length, more: withdrawals.hasNextPage }] : []),
+  ];
+  const pending = [
+    ...(hosts?.reviews ?? []).map((row) => ({
+      id: `host-${row.id}`, name: row.displayName, type: "Host application",
+      href: "/admin/host-reviews", date: row.createdAt,
+    })),
+    ...(withdrawals?.withdrawals ?? []).map((row) => ({
+      id: `withdrawal-${row.id}`, name: row.hostName, type: row.demo ? "Demo withdrawal" : "Withdrawal",
+      href: "/admin/withdrawals", date: row.createdAt,
+    })),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 5);
+  const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+  return (
+    <>
       {metrics.length > 0 && <dl className="admin-overview-grid admin-metrics">
         {metrics.map(({ label, value }) => (
           <AdminMetric key={label} label={label} value={value.toLocaleString("en-IN")}
@@ -71,6 +83,6 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           </div>
         )}
       </section>
-    </section>
+    </>
   );
 }

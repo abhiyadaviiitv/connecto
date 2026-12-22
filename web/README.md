@@ -82,3 +82,11 @@ Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from **Test Mode** in the backen
 Choose **Custom amount** to recharge INR 1.00 or more, subject to Razorpay limits. Custom recharges credit the amount paid. Package bonuses apply when you choose a package. The backend creates packaged orders using the stored price. Checkout returns a payment signature, which the backend verifies before fetching Razorpay's payment details. Wallet credit posts only after Razorpay confirms capture of the full order amount. **Check payment** looks up payments for an existing order if the app closes before it can verify the callback. These steps work with local ADB forwarding and require no public callback URL. [Fetch payments for an order](https://razorpay.com/docs/api/orders/fetch-payments/)
 
 When a public HTTPS backend is available, register `https://YOUR_API_HOST/api/webhooks/razorpay` for `payment.captured`. Set `RAZORPAY_WEBHOOK_SECRET` to the same webhook signing secret entered in the dashboard. The webhook, app callback, and manual check use the same wallet settlement. Verify Test Mode delivery before enabling real payments. Razorpay refunds still need a separate wallet reversal workflow. [Razorpay webhook documentation](https://razorpay.com/docs/webhooks/)
+
+## Public app website and staff dashboard
+
+Open the public website at `/`. The download section shows the availability of each platform separately. Set `CONNECTO_ANDROID_DOWNLOAD_URL` to the approved HTTPS URL for the signed Android APK. Set `CONNECTO_IOS_DOWNLOAD_URL` to the Guftugu listing on `apps.apple.com` or the approved public `testflight.apple.com/join/...` link. Set these on the web host before building. A missing or invalid link displays **Release pending**. Keep loopback debug builds for local testing.
+
+Staff use `/admin`. For navigation checks, use a production build with the rehearsal script below or an approved staging environment. Next.js development can compile routes on their first visit. The staff dashboard keeps the Firebase revocation check and reads current permissions from MongoDB on each request.
+
+The public Guftugu story at `/#story` uses four illustrated panels in `public/guftugu` with copy in `app/(public)/story-scenes.json`.

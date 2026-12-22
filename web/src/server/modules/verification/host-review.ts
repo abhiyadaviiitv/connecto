@@ -22,8 +22,7 @@ type ReviewRow = Review & {
   profile?: { bio: string; languageIds: string[]; location?: { state: string; district: string }; approvalStatus: string };
 };
 
-export async function listHostReviews(db: Db, status: Review["status"], page: number) {
-  const pageSize = 25;
+export async function listHostReviews(db: Db, status: Review["status"], page: number, pageSize = 25) {
   const rows = await db.collection("verification_reviews").aggregate<ReviewRow>([
     { $match: { kind: "host", status } },
     { $sort: { createdAt: -1, id: 1 } },

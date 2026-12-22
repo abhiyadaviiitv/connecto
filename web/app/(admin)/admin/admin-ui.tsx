@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BrandMark } from "../../brand-mark";
 
 const icons = {
   dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -26,8 +27,8 @@ export function AdminIcon({ name }: { name: IconName }) {
 }
 
 export function AdminBrand() {
-  return <span className="admin-brand"><span className="admin-brand-icon" aria-hidden="true">C</span>
-    <span className="admin-brand-title">Connecto Admin</span></span>;
+  return <span className="admin-brand"><BrandMark className="admin-brand-icon" />
+    <span className="admin-brand-title">Guftugu Admin</span></span>;
 }
 
 const brands = new Map([
@@ -44,6 +45,16 @@ export function AdminMetric({ label, value, icon }: { label: string; value: Reac
     <div className="admin-queue admin-metric">
       <dt><span className="admin-metric-icon"><AdminIcon name={icon} /></span>{label}</dt>
       <dd>{value}</dd>
+    </div>
+  );
+}
+
+export function AdminSkeleton({ label = "Loading page" }: { label?: string }) {
+  return (
+    <div className="admin-skeleton" role="status">
+      <span className="admin-route-loading">{label}</span>
+      <div aria-hidden="true" className="admin-skeleton-cards"><i /><i /><i /></div>
+      <div aria-hidden="true" className="admin-skeleton-table"><i /><i /><i /></div>
     </div>
   );
 }

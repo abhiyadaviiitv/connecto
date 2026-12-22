@@ -61,15 +61,15 @@ test("Firebase verifies email and maps a real token to its Connecto account", as
       method: "POST", headers: { Authorization: `Bearer ${idToken}` },
     }));
     assert.equal((await placeCall()).status, 400);
-    for (const fields of [
-      { role: "admin", accountStatus: "active", ageVerified: true },
-      { role: "customer", accountStatus: "pending", ageVerified: true },
-      { role: "customer", accountStatus: "active", ageVerified: false },
-    ]) {
+    for (const [fields, code] of [
+      [{ role: "admin", accountStatus: "active", ageVerified: true }, "CALL_FORBIDDEN"],
+      [{ role: "customer", accountStatus: "pending", ageVerified: true }, "CALL_FORBIDDEN"],
+      [{ role: "customer", accountStatus: "active", ageVerified: false }, "AGE_VERIFICATION_REQUIRED"],
+    ] as const) {
       await database.collection("users").updateOne({ id: account.id }, { $set: fields });
       const denied = await placeCall();
       assert.equal(denied.status, 403);
-      assert.equal((await denied.json()).error.code, "CALL_FORBIDDEN");
+      assert.equal((await denied.json()).error.code, code);
     }
 
     await firebaseAuth().updateUser(uid, { disabled: true });

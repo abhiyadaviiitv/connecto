@@ -550,6 +550,13 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [x] **Guftugu public web story.** Uses the four replacement illustrations and the teal and coral call mark. Edge verified the alternating rectangular frames, scroll fades, mobile layout, reduced motion, and smooth scrolling from the story and download links. The fourth illustration spells the name Guftagu on its phone screen.
+- [x] **Guftugu admin theme.** The public site and staff dashboard share a teal, cream, and coral palette. Edge verified the branded staff sign-in page and signed-out redirect. The signed-in visual walkthrough remains pending.
+
+- [x] **Public Connecto app page and admin navigation.** Added the responsive app promotion page, Motion effects and platform download cards. Edge verified desktop and mobile layouts, the download anchor, reduced motion and the staff sign-in redirect. The local MongoDB test verifies that staff identity, active account and permissions load in one aggregate.
+
+- [ ] **Public downloads and hosted admin acceptance.** Provide the signed Android APK URL and approved App Store or TestFlight link. Verify both links with release artifacts, time signed-in admin navigation on the hosted environment, and review the existing MongoDB dependency audit finding before public deployment.
+
 - [ ] **Stitch admin dashboard acceptance.** The redesigned sign-in and staff redirects were checked. Navigation loading feedback and per-render staff access deduplication are in place. Eleven targeted regressions passed. Verify signed-in page transition timing and forms on desktop and mobile.
 
 - [x] **Razorpay Test Mode capture recovery.** Verified the 2,000-paise capture against Razorpay, reconciled the development order to paid, and confirmed exactly one 2,000-paise wallet credit after retry. Finance staff can recheck matching pending Razorpay orders. Customer refund requests and gateway refunds remain open.
