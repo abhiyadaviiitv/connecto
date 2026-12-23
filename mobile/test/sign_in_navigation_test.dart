@@ -36,12 +36,14 @@ void main() {
     );
   });
 
-  testWidgets('Connecto opens sign-in and account creation', (tester) async {
+  testWidgets('Guftagu opens sign-in and account creation', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const ConnectoApp(brand: Brand.connecto));
     await tester.pumpAndSettle();
 
+    expect(find.text('Guftagu'), findsOneWidget);
+    expect(find.text('Connecto'), findsNothing);
     expect(find.text('Video track test'), findsNothing);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);

@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/native_providers.dart';
+import '../design/guftagu_host_theme.dart';
 import '../design/money.dart';
 
 import 'earnings_api.dart';
 import 'mock_earnings_api.dart';
+import 'payout_method_form.dart';
 
 class HostEarnings extends StatefulWidget {
   const HostEarnings({super.key, this.live = false});
@@ -61,7 +63,12 @@ class _HostEarningsState extends State<HostEarnings>
           .fold(0, (sum, row) => sum + row.amountPaise),
       requests: data.requests,
       payoutAccounts: [
-        (id: MockEarningsApi.demoPayoutId, label: 'Demo bank account'),
+        (
+          id: MockEarningsApi.demoPayoutId,
+          label: 'Demo bank account',
+          status: 'approved',
+          selectable: true,
+        ),
       ],
       entries: <({String reason, int amountPaise})>[],
     );
@@ -75,317 +82,460 @@ class _HostEarningsState extends State<HostEarnings>
     super.dispose();
   }
 
+  Future<void> _withdraw(EarningsData data) async {
+    final submitted = await Navigator.of(context).push<WithdrawalRequest>(
+      MaterialPageRoute(
+        builder: (_) => _WithdrawalScreen(
+          api: _api,
+          liveApi: widget.live ? _liveApi : null,
+          payoutAccounts: data.payoutAccounts,
+          availablePaise: data.availablePaise,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (widget.live || submitted != null) _refresh();
+    if (submitted == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${formatPaise(submitted.amountPaise)} withdrawal pending review.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _snapshot,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        if (snapshot.hasError) {
-          return Center(
-            child: TextButton(
-              onPressed: _refresh,
-              child: const Text('Could not load earnings. Retry'),
-            ),
-          );
-        }
-        if (data == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final refreshing = snapshot.connectionState == ConnectionState.waiting;
-        final colors = Theme.of(context).colorScheme;
-        final text = Theme.of(context).textTheme;
-        final canWithdraw =
-            !refreshing &&
-            data.payoutAccounts.isNotEmpty &&
-            data.availablePaise >=
-                (widget.live ? 1 : MockEarningsApi.minimumPaise);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            Row(
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: guftaguBackdrop),
+      child: FutureBuilder(
+        future: _snapshot,
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          if (snapshot.hasError) {
+            return Center(
+              child: TextButton.icon(
+                onPressed: _refresh,
+                icon: const Icon(Icons.refresh, color: guftaguTeal),
+                label: const Text(
+                  'Could not load earnings. Retry',
+                  style: TextStyle(color: guftaguTeal),
+                ),
+              ),
+            );
+          }
+          if (data == null) {
+            return const Center(
+              child: CircularProgressIndicator(color: guftaguTeal),
+            );
+          }
+          final refreshing =
+              snapshot.connectionState == ConnectionState.waiting;
+          final canWithdraw =
+              !refreshing &&
+              (widget.live ||
+                  data.availablePaise >= MockEarningsApi.minimumPaise);
+          return RefreshIndicator(
+            color: guftaguTeal,
+            onRefresh: () async {
+              _refresh();
+              try {
+                await _snapshot;
+              } catch (_) {
+                // FutureBuilder displays the request error.
+              }
+            },
+            child: _FinanceScroll(
               children: [
-                Expanded(
+                if (refreshing) ...[
+                  const LinearProgressIndicator(
+                    color: guftaguTeal,
+                    semanticsLabel: 'Updating earnings',
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                _BalancePanel(
+                  label: 'Available to withdraw',
+                  amountPaise: data.availablePaise,
+                  leading: Icons.account_balance_wallet_outlined,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Earnings', style: text.titleLarge),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.live
-                            ? 'Available balance, statement, and payouts.'
-                            : 'Demo earnings. Balances reset when you leave.',
-                        style: text.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                      const Divider(color: Color(0x667DADA2), height: 24),
+                      _AmountRow(
+                        label: 'Held for withdrawals',
+                        amountPaise: data.heldPaise,
+                        color: guftaguMint,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: guftaguMint,
+                          foregroundColor: guftaguInk,
+                          minimumSize: const Size(0, 48),
+                          disabledForegroundColor: guftaguMint,
+                          disabledBackgroundColor: const Color(0xFF315953),
+                        ),
+                        onPressed: canWithdraw ? () => _withdraw(data) : null,
+                        icon: const Icon(Icons.arrow_outward_rounded, size: 19),
+                        label: Text(
+                          widget.live && data.availablePaise == 0
+                              ? 'Manage payout methods'
+                              : 'Request withdrawal',
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (widget.live)
-                  IconButton(
-                    tooltip: 'Refresh earnings',
-                    onPressed: refreshing ? null : _refresh,
-                    icon: const Icon(Icons.refresh),
+                if (!widget.live)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Demo earnings. Balances reset when you leave.',
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (refreshing) ...[
-              const LinearProgressIndicator(
-                semanticsLabel: 'Updating earnings',
-              ),
-              const SizedBox(height: 12),
-            ],
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Available to withdraw',
-                              style: text.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              formatPaise(data.availablePaise),
-                              style: text.headlineLarge?.copyWith(
-                                color: colors.onSurface,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: !canWithdraw
-                            ? null
-                            : () async {
-                                final submitted = await Navigator.of(context)
-                                    .push<WithdrawalRequest>(
-                                      MaterialPageRoute(
-                                        builder: (_) => _WithdrawalScreen(
-                                          api: _api,
-                                          liveApi: widget.live
-                                              ? _liveApi
-                                              : null,
-                                          payoutAccounts: data.payoutAccounts,
-                                          availablePaise: data.availablePaise,
-                                        ),
-                                      ),
-                                    );
-                                if (mounted && submitted != null) {
-                                  _refresh();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '${formatPaise(submitted.amountPaise)} withdrawal pending review.',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                        child: const Text('Withdraw'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Divider(height: 1, color: colors.outlineVariant),
+                if (widget.live &&
+                    !data.payoutAccounts.any(
+                      (method) => method.selectable,
+                    )) ...[
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Held / Pending clearance',
-                        style: text.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        formatPaise(data.heldPaise),
-                        style: text.labelLarge?.copyWith(
-                          color: colors.onSurface,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                  const _FinanceNotice(
+                    icon: Icons.account_balance_outlined,
+                    message: 'Add a UPI ID or bank account when requesting a withdrawal.',
                   ),
                 ],
-              ),
-            ),
-            if (widget.live && data.payoutAccounts.isEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFDBCA),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.info_outline,
-                      color: Color(0xFF9B4500),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'An approved payout method is required to withdraw.',
-                        style: text.bodySmall?.copyWith(
-                          color: const Color(0xFF331200),
+                if (widget.live) ...[
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Earnings statement',
+                          style: text.titleMedium,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (widget.live) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Earnings statement',
-                style: text.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: data.entries.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Text(
-                          'No session earnings yet',
-                          style: text.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
+                      IconButton(
+                        tooltip: 'Refresh earnings',
+                        color: guftaguTeal,
+                        onPressed: refreshing ? null : _refresh,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  _FinanceCard(
+                    child: data.entries.isEmpty
+                        ? const ListTile(
+                            leading: Icon(
+                              Icons.receipt_long_outlined,
+                              color: guftaguTeal,
+                            ),
+                            title: Text('No session earnings yet'),
+                          )
+                        : Column(
+                            children: [
+                              for (final (index, entry)
+                                  in data.entries.indexed) ...[
+                                if (index > 0)
+                                  const Divider(
+                                    height: 1,
+                                    color: guftaguBorder,
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 14,
+                                  ),
+                                  child: _AmountRow(
+                                    label: entry.reason,
+                                    amountPaise: entry.amountPaise,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                        ),
-                      )
-                    : Column(
-                        children: [
-                          for (final (i, entry) in data.entries.indexed) ...[
-                            if (i > 0)
-                              Divider(height: 1, color: colors.outlineVariant),
-                            ListTile(
-                              title: Text(entry.reason, style: text.bodyMedium),
-                              trailing: Text(
-                                formatPaise(entry.amountPaise),
-                                style: text.labelLarge?.copyWith(
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                Text('Withdrawal history', style: text.titleMedium),
+                const SizedBox(height: 10),
+                _FinanceCard(
+                  child: data.requests.isEmpty
+                      ? const ListTile(
+                          leading: Icon(Icons.history, color: guftaguTeal),
+                          title: Text('No withdrawal requests yet'),
+                        )
+                      : Column(
+                          children: [
+                            for (final (index, request)
+                                in data.requests.indexed) ...[
+                              if (index > 0)
+                                const Divider(height: 1, color: guftaguBorder),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            formatPaise(request.amountPaise),
+                                            style: text.titleMedium?.copyWith(
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: _WithdrawalStatus(
+                                            status: request.status,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      MaterialLocalizations.of(context)
+                                          .formatShortDate(request.requestedAt),
+                                      style: text.bodySmall,
+                                    ),
                                   ],
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FinanceScroll extends StatelessWidget {
+  const _FinanceScroll({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
+    children: [
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _BalancePanel extends StatelessWidget {
+  const _BalancePanel({
+    required this.label,
+    required this.amountPaise,
+    required this.leading,
+    this.child,
+  });
+
+  final String label;
+  final int amountPaise;
+  final IconData leading;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: guftaguPanel,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(leading, color: guftaguMint, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: text.labelLarge?.copyWith(color: guftaguMint),
+                ),
               ),
             ],
-            const SizedBox(height: 24),
-            Text(
-              'Withdrawals',
-              style: text.labelMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            formatPaise(amountPaise),
+            style: text.headlineLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: guftaguCream,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: colors.outlineVariant),
+          ),
+          if (child != null) child!,
+        ],
+      ),
+    );
+  }
+}
+
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({
+    required this.label,
+    required this.amountPaise,
+    this.color = guftaguInk,
+  });
+
+  final String label;
+  final int amountPaise;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 10,
+    runSpacing: 4,
+    children: [
+      Text(label, style: TextStyle(color: color)),
+      Text(
+        formatPaise(amountPaise),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ],
+  );
+}
+
+class _FinanceCard extends StatelessWidget {
+  const _FinanceCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      side: const BorderSide(color: guftaguBorder),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}
+
+class _FinanceNotice extends StatelessWidget {
+  const _FinanceNotice({required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: guftaguCoral,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: guftaguInk, size: 19),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(message, style: const TextStyle(color: guftaguInk)),
+        ),
+      ],
+    ),
+  );
+}
+
+class _WithdrawalStatus extends StatelessWidget {
+  const _WithdrawalStatus({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, icon, background, foreground) = switch (status) {
+      'pending' => ('Pending', Icons.schedule, guftaguCoral, guftaguInk),
+      'approved' => (
+        'Approved',
+        Icons.verified_outlined,
+        guftaguMint,
+        guftaguTeal,
+      ),
+      'processing' => (
+        'Processing',
+        Icons.sync,
+        const Color(0xFFDDEAE9),
+        guftaguInk,
+      ),
+      'paid' => ('Paid', Icons.check_circle_outline, guftaguMint, guftaguTeal),
+      'rejected' => (
+        'Rejected',
+        Icons.info_outline,
+        const Color(0xFFFFE0E0),
+        const Color(0xFF831E2D),
+      ),
+      'failed' => (
+        'Failed',
+        Icons.error_outline,
+        const Color(0xFFFFE0E0),
+        const Color(0xFF831E2D),
+      ),
+      _ => ('Status unavailable', Icons.help_outline, guftaguCream, guftaguInk),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: foreground),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: foreground,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: data.requests.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Text(
-                        'No withdrawal requests yet',
-                        style: text.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        for (final (i, request) in data.requests.indexed) ...[
-                          if (i > 0)
-                            Divider(height: 1, color: colors.outlineVariant),
-                          ListTile(
-                            title: Text(
-                              formatPaise(request.amountPaise),
-                              style: text.titleMedium?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            subtitle: Text(
-                              MaterialLocalizations.of(context)
-                                  .formatShortDate(request.requestedAt),
-                              style: text.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            trailing: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: switch (request.status) {
-                                  'paid' => const Color(0xFFC2FFD2),
-                                  'rejected' => colors.errorContainer,
-                                  _ => const Color(0xFFFFDBCA),
-                                },
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                request.status[0].toUpperCase() +
-                                    request.status.substring(1),
-                                style: text.labelSmall?.copyWith(
-                                  color: switch (request.status) {
-                                    'paid' => const Color(0xFF00210F),
-                                    'rejected' => colors.onErrorContainer,
-                                    _ => const Color(0xFF331200),
-                                  },
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -400,7 +550,7 @@ class _WithdrawalScreen extends StatefulWidget {
 
   final MockEarningsApi api;
   final EarningsApi? liveApi;
-  final List<({String id, String label})> payoutAccounts;
+  final List<PayoutMethod> payoutAccounts;
   final int availablePaise;
 
   @override
@@ -414,7 +564,23 @@ class _WithdrawalScreenState extends State<_WithdrawalScreen> {
     24,
     (_) => Random.secure().nextInt(16).toRadixString(16),
   ).join();
+  late final _payoutAccounts = widget.payoutAccounts.toList();
   String? _payoutId;
+
+  Future<void> _addPayoutMethod() async {
+    final api = widget.liveApi;
+    if (api == null) return;
+    final saved = await Navigator.of(context).push<PayoutMethod>(
+      MaterialPageRoute(builder: (_) => PayoutMethodForm(api: api)),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      _payoutAccounts.removeWhere((method) => method.id == saved.id);
+      _payoutAccounts.insert(0, saved);
+      _payoutId = saved.id;
+    });
+  }
+
   int? _reviewAmount;
   bool _submitting = false;
   String? _error;
@@ -476,99 +642,196 @@ class _WithdrawalScreenState extends State<_WithdrawalScreen> {
   @override
   Widget build(BuildContext context) {
     final reviewAmount = _reviewAmount;
+    final text = Theme.of(context).textTheme;
+    final primaryAction = FilledButton.styleFrom(
+      backgroundColor: guftaguTeal,
+      foregroundColor: Colors.white,
+      minimumSize: const Size(0, 48),
+    );
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          reviewAmount == null ? 'Request withdrawal' : 'Review withdrawal',
+        backgroundColor: guftaguCream,
+        title: Row(
+          children: [
+            const GuftaguMark(),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                reviewAmount == null
+                    ? 'Request withdrawal'
+                    : 'Review withdrawal',
+              ),
+            ),
+          ],
         ),
       ),
-      body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (reviewAmount != null) ...[
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(formatPaise(reviewAmount)),
-                  subtitle: Text(
-                    widget.payoutAccounts
-                        .firstWhere((account) => account.id == _payoutId)
-                        .label,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        child: SafeArea(
+          child: Form(
+            key: _form,
+            child: _FinanceScroll(
+              children: [
+                if (reviewAmount != null) ...[
+                  _BalancePanel(
+                    label: 'Withdrawal amount',
+                    amountPaise: reviewAmount,
+                    leading: Icons.arrow_outward_rounded,
                   ),
-                ),
-                Text(
-                  'Available after request ${formatPaise(widget.availablePaise - reviewAmount)}',
-                ),
-                Text(
-                  widget.liveApi == null
-                      ? 'The request will be pending review and uses test funds.'
-                      : 'The amount will be held pending review.',
-                ),
-                if (_error case final error?)
-                  Semantics(liveRegion: true, child: Text(error)),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: Text(
-                    widget.liveApi == null
-                        ? 'Confirm demo withdrawal'
-                        : 'Confirm withdrawal',
-                  ),
-                ),
-                TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => setState(() {
-                          _reviewAmount = null;
-                          _error = null;
-                        }),
-                  child: const Text('Edit request'),
-                ),
-              ] else ...[
-                Text('Available balance ${formatPaise(widget.availablePaise)}'),
-                DropdownButtonFormField<String>(
-                  initialValue: _payoutId,
-                  decoration: const InputDecoration(labelText: 'Payout method'),
-                  items: [
-                    for (final account in widget.payoutAccounts)
-                      DropdownMenuItem(
-                        value: account.id,
-                        child: Text(account.label),
+                  const SizedBox(height: 14),
+                  _FinanceCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Payout destination', style: text.labelLarge),
+                          const SizedBox(height: 6),
+                          Text(
+                            _payoutAccounts
+                                .firstWhere(
+                                  (account) => account.id == _payoutId,
+                                )
+                                .label,
+                            style: text.titleMedium,
+                          ),
+                          const Divider(height: 24, color: guftaguBorder),
+                          _AmountRow(
+                            label: 'Available after request',
+                            amountPaise: widget.availablePaise - reviewAmount,
+                          ),
+                        ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _FinanceNotice(
+                    icon: Icons.info_outline,
+                    message: widget.liveApi == null
+                        ? 'The request will be pending review and uses test funds.'
+                        : 'The amount will be held pending review.',
+                  ),
+                  if (_error case final error?) ...[
+                    const SizedBox(height: 10),
+                    Semantics(
+                      liveRegion: true,
+                      child: _FinanceNotice(
+                        icon: Icons.error_outline,
+                        message: error,
+                      ),
+                    ),
                   ],
-                  onChanged: (value) => _payoutId = value,
-                  validator: (value) => value == null
-                      ? (widget.liveApi == null
-                            ? 'Select a demo payout method.'
-                            : 'Select a payout method.')
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _amount,
-                  enabled: !_submitting,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    style: primaryAction,
+                    onPressed: _submitting ? null : _submit,
+                    child: Text(
+                      _submitting
+                          ? 'Submitting withdrawal'
+                          : widget.liveApi == null
+                          ? 'Confirm demo withdrawal'
+                          : 'Confirm withdrawal',
+                    ),
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Withdrawal amount',
-                    prefixText: '₹',
-                    border: OutlineInputBorder(),
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: guftaguTeal),
+                    onPressed: _submitting
+                        ? null
+                        : () => setState(() {
+                            _reviewAmount = null;
+                            _error = null;
+                          }),
+                    child: const Text('Edit request'),
                   ),
-                  validator: _validate,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () {
-                    if (!_form.currentState!.validate()) return;
-                    setState(() => _reviewAmount = _parsePaise(_amount.text));
-                  },
-                  child: const Text('Review request'),
-                ),
+                ] else ...[
+                  _BalancePanel(
+                    label: 'Available balance',
+                    amountPaise: widget.availablePaise,
+                    leading: Icons.account_balance_wallet_outlined,
+                  ),
+                  const SizedBox(height: 14),
+                  _FinanceCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(_payoutId),
+                            initialValue: _payoutId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Payout method',
+                              prefixIcon: Icon(Icons.account_balance_outlined),
+                            ),
+                            items: [
+                              for (final account in _payoutAccounts)
+                                DropdownMenuItem(
+                                  value: account.id,
+                                  enabled: account.selectable,
+                                  child: Text(
+                                    account.status == 'approved'
+                                        ? account.label
+                                        : '${account.label} (${account.status})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) => _payoutId = value,
+                            validator: (value) => value == null
+                                ? (widget.liveApi == null
+                                      ? 'Select a demo payout method.'
+                                      : 'Select a payout method.')
+                                : null,
+                          ),
+                          if (widget.liveApi != null)
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: guftaguTeal,
+                              ),
+                              onPressed: _addPayoutMethod,
+                              icon: const Icon(Icons.add),
+                              label: Text(
+                                _payoutAccounts.isEmpty
+                                    ? 'Add your first payout method'
+                                    : 'Add payout method',
+                              ),
+                            ),
+                          const SizedBox(height: 16),
+                          if (widget.availablePaise > 0)
+                            TextFormField(
+                              controller: _amount,
+                              enabled: !_submitting,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Withdrawal amount',
+                                prefixText: '\u20B9',
+                              ),
+                              validator: _validate,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (widget.availablePaise > 0)
+                    FilledButton(
+                      style: primaryAction,
+                      onPressed: () {
+                        if (!_form.currentState!.validate()) return;
+                        FocusScope.of(context).unfocus();
+                        setState(
+                          () => _reviewAmount = _parsePaise(_amount.text),
+                        );
+                      },
+                      child: const Text('Review request'),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

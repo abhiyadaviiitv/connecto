@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../design/connecto_theme.dart';
-
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
+import '../design/guftagu_host_theme.dart';
 
 class HostDashboard extends StatefulWidget {
   const HostDashboard({required this.token, super.key});
@@ -97,277 +96,305 @@ class _HostDashboardState extends State<HostDashboard>
   @override
   Widget build(BuildContext context) {
     final availability = _availability;
-    final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final isOnline =
-        availability != null && availability.online && availability.canGoOnline;
-    final (badgeBg, badgeFg, dotColor, badgeLabel) = switch ((
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
+    final eligible = availability?.canGoOnline ?? false;
+    final isOnline = eligible && (availability?.online ?? false);
+    final (status, background, foreground, statusIcon) = switch ((
       _error != null,
       availability?.status,
+      eligible,
     )) {
-      (true, _) => (
+      (true, _, _) => (
+        'Unavailable',
         colors.errorContainer,
         colors.onErrorContainer,
-        colors.error,
-        'Status unavailable',
+        Icons.cloud_off_outlined,
       ),
-      (false, 'available') => (
-        const Color(0xFFC2FFD2),
-        const Color(0xFF00210F),
-        const Color(0xFF006D3E),
+      (false, _, false) => (
+        availability == null ? 'Checking status' : 'Verification required',
+        guftaguCoral,
+        guftaguInk,
+        Icons.info_outline,
+      ),
+      (false, 'busy', _) => ('Busy', guftaguCoral, guftaguInk, Icons.schedule),
+      (false, 'available', _) => (
         'Available',
+        guftaguMint,
+        guftaguTeal,
+        Icons.check_circle_outline,
       ),
-      (false, 'busy') => (
-        const Color(0xFFFFDBCA),
-        const Color(0xFF331200),
-        const Color(0xFF9B4500),
-        'Busy',
-      ),
-      (false, 'online') => (
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-        colors.primary,
+      (false, 'online', _) => (
         'Online · No services',
+        guftaguMint,
+        guftaguTeal,
+        Icons.wifi_tethering,
       ),
       _ => (
-        colors.surfaceContainerHigh,
-        colors.onSurfaceVariant,
-        colors.outline,
         'Offline',
+        guftaguCream,
+        guftaguInk,
+        Icons.do_not_disturb_on_outlined,
       ),
     };
-
-    return DecoratedBox(
-      decoration: BoxDecoration(gradient: profileBackdrop(colors)),
-      child: RefreshIndicator(
-      onRefresh: () => _refresh(heartbeat: _foreground),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          Row(
+    final services = [
+      (
+        'Chat',
+        Icons.chat_bubble_outline,
+        'chatEnabled',
+        availability?.chat ?? false,
+      ),
+      (
+        'Audio calls',
+        Icons.call_outlined,
+        'audioEnabled',
+        availability?.audio ?? false,
+      ),
+      (
+        'Video calls',
+        Icons.videocam_outlined,
+        'videoEnabled',
+        availability?.video ?? false,
+      ),
+    ];
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: colors.copyWith(
+          primary: guftaguTeal,
+          onPrimary: Colors.white,
+          primaryContainer: guftaguMint,
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        child: RefreshIndicator(
+          color: guftaguTeal,
+          onRefresh: () => _refresh(heartbeat: _foreground),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Host Dashboard', style: text.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Manage when customers can reach you.',
-                      style: text.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          gradient: guftaguPanel,
+                          borderRadius: BorderRadius.circular(26),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x24133632),
+                              blurRadius: 24,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              liveRegion: true,
+                              child: Chip(
+                                visualDensity: VisualDensity.compact,
+                                side: BorderSide.none,
+                                backgroundColor: background,
+                                avatar: Icon(
+                                  statusIcon,
+                                  size: 17,
+                                  color: foreground,
+                                ),
+                                label: Text(
+                                  status,
+                                  style: text.labelMedium?.copyWith(
+                                    color: foreground,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Availability',
+                              style: text.headlineMedium?.copyWith(
+                                color: guftaguCream,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.7,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Manage when customers can reach you.',
+                              style: text.bodyMedium?.copyWith(
+                                color: guftaguMint,
+                              ),
+                            ),
+                            if (availability != null) ...[
+                              const SizedBox(height: 14),
+                              const Divider(color: Color(0x447DADA2)),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Go online',
+                                          style: text.titleMedium?.copyWith(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          !eligible
+                                              ? 'Age verification is required before you can go online.'
+                                              : 'Presence refreshes while Guftagu is open.',
+                                          style: text.bodySmall?.copyWith(
+                                            color: guftaguMint,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Semantics(
+                                    label: 'Go online',
+                                    child: Switch(
+                                      value: isOnline,
+                                      activeThumbColor: guftaguTeal,
+                                      activeTrackColor: guftaguMint,
+                                      onChanged: _busy || !eligible
+                                          ? null
+                                          : (value) => _refresh(
+                                              changes: {'online': value},
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (availability != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: dotColor,
-                            shape: BoxShape.circle,
+                      if (availability == null && _busy)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: guftaguTeal,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                      if (availability != null) ...[
+                        const SizedBox(height: 24),
                         Text(
-                          badgeLabel,
-                          style: text.labelSmall?.copyWith(
-                            color: badgeFg,
-                            fontWeight: FontWeight.w600,
+                          'Service availability',
+                          style: text.titleMedium?.copyWith(color: guftaguInk),
+                        ),
+                        const SizedBox(height: 10),
+                        Material(
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            side: const BorderSide(color: guftaguBorder),
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              for (final (index, (label, icon, key, enabled))
+                                  in services.indexed) ...[
+                                if (index > 0)
+                                  const Divider(
+                                    height: 1,
+                                    indent: 16,
+                                    endIndent: 16,
+                                    color: guftaguBorder,
+                                  ),
+                                SwitchListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 3,
+                                  ),
+                                  activeThumbColor: guftaguTeal,
+                                  activeTrackColor: guftaguMint,
+                                  secondary: AnimatedContainer(
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 180),
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: enabled
+                                          ? guftaguMint
+                                          : guftaguCream,
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    child: Icon(
+                                      icon,
+                                      color: enabled ? guftaguTeal : guftaguInk,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    label,
+                                    style: text.titleSmall?.copyWith(
+                                      color: guftaguInk,
+                                    ),
+                                  ),
+                                  subtitle: Text(enabled ? 'Enabled' : 'Off'),
+                                  value: enabled,
+                                  onChanged: _busy
+                                      ? null
+                                      : (value) =>
+                                            _refresh(changes: {key: value}),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],
-                    ),
+                      if (_error case final error?) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  error,
+                                  style: text.bodyMedium?.copyWith(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _refresh(heartbeat: _foreground),
+                                child: const Text('Refresh status'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+              ),
             ],
           ),
-          const SizedBox(height: 20),
-          if (availability == null && _busy)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (availability != null) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isOnline
-                    ? colors.primaryContainer
-                    : colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isOnline ? colors.primary : colors.outlineVariant,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Accepting sessions',
-                          style: text.titleMedium?.copyWith(
-                            color: isOnline
-                                ? colors.onPrimaryContainer
-                                : colors.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          !availability.canGoOnline
-                              ? 'Age verification is required before you can go online.'
-                              : isOnline
-                              ? 'Customers can see you in Discover while Connecto is open.'
-                              : 'Presence stays active while Connecto is in the foreground.',
-                          style: text.bodySmall?.copyWith(
-                            color: isOnline
-                                ? colors.onPrimaryContainer
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Switch(
-                    value: isOnline,
-                    onChanged: _busy || !availability.canGoOnline
-                        ? null
-                        : (value) => _refresh(changes: {'online': value}),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Service availability',
-              style: text.labelMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final (index, label, icon, key, enabled) in [
-                    (
-                      0,
-                      'Chat',
-                      Icons.chat_bubble_outline,
-                      'chatEnabled',
-                      availability.chat,
-                    ),
-                    (
-                      1,
-                      'Audio calls',
-                      Icons.call_outlined,
-                      'audioEnabled',
-                      availability.audio,
-                    ),
-                    (
-                      2,
-                      'Video calls',
-                      Icons.videocam_outlined,
-                      'videoEnabled',
-                      availability.video,
-                    ),
-                  ]) ...[
-                    if (index > 0)
-                      Divider(height: 1, color: colors.outlineVariant),
-                    SwitchListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      secondary: Icon(
-                        icon,
-                        color: enabled
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                      title: Text(
-                        label,
-                        style: text.labelLarge?.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      subtitle: Text(
-                        enabled ? 'Enabled' : 'Off',
-                        style: text.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      value: enabled,
-                      onChanged: _busy
-                          ? null
-                          : (value) => _refresh(changes: {key: value}),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          if (_error case final error?) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: text.bodyMedium?.copyWith(
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _refresh(heartbeat: _foreground),
-                      child: const Text('Refresh status'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
       ),
     );
   }

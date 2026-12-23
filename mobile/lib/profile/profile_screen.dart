@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 import 'host_application_screen.dart';
 import 'profile_transactions.dart';
 import '../design/money.dart';
@@ -313,6 +314,8 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Widget _avatarFallback() => CircleAvatar(
+    backgroundColor: widget.host ? guftaguMint : null,
+    foregroundColor: widget.host ? guftaguTeal : null,
     child: Text(
       _name.text.trim().isEmpty
           ? '?'
@@ -332,67 +335,104 @@ class _ProfileScreenState extends State<ProfileScreen>
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                _avatar(),
-                const SizedBox(height: 10),
-                Text(
-                  _name.text,
-                  style: theme.textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                if (date != null)
-                  Text(
-                    'Member since ${MaterialLocalizations.of(context).formatMonthYear(date.toLocal())}',
-                  ),
-                if (_approvalStatus case final status?)
-                  Chip(label: Text('Application: $status')),
-                if (widget.host && _bio.text.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(_bio.text, textAlign: TextAlign.center),
-                ],
-                if (widget.host && _selected.isNotEmpty)
-                  Text(
-                    _selected.map((id) => _languages?[id] ?? id).join(' ? '),
-                    textAlign: TextAlign.center,
-                  ),
-                const SizedBox(height: 14),
-                Row(
+          shape: widget.host
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))
+              : null,
+          clipBehavior: widget.host ? Clip.antiAlias : null,
+          child: Ink(
+            decoration: widget.host
+                ? const BoxDecoration(gradient: guftaguPanel)
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: widget.host ? guftaguCream : null),
+                child: Column(
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                    if (widget.host)
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: guftaguCoral,
+                          shape: BoxShape.circle,
                         ),
-                        onPressed: () => setState(() => _editing = true),
-                        child: const Text(
-                          'Edit Profile',
-                          textAlign: TextAlign.center,
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: _avatar(size: 84),
                         ),
+                      )
+                    else
+                      _avatar(),
+                    const SizedBox(height: 10),
+                    Text(
+                      _name.text,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: widget.host ? guftaguCream : null,
                       ),
+                      textAlign: TextAlign.center,
                     ),
-                    if (!widget.host) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: _openWallet,
-                          child: const Text(
-                            'Add Balance',
-                            textAlign: TextAlign.center,
+                    if (date != null)
+                      Text(
+                        'Member since ${MaterialLocalizations.of(context).formatMonthYear(date.toLocal())}',
+                      ),
+                    if (_approvalStatus case final status?)
+                      Chip(
+                        backgroundColor: widget.host ? guftaguMint : null,
+                        label: Text('Application: $status'),
+                      ),
+                    if (widget.host && _bio.text.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(_bio.text, textAlign: TextAlign.center),
+                    ],
+                    if (widget.host && _selected.isNotEmpty)
+                      Text(
+                        _selected.map((id) => _languages?[id] ?? id).join(', '),
+                        textAlign: TextAlign.center,
+                      ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: widget.host ? guftaguMint : null,
+                              side: widget.host
+                                  ? const BorderSide(color: guftaguMint)
+                                  : null,
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            onPressed: () => setState(() => _editing = true),
+                            child: const Text(
+                              'Edit Profile',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        if (!widget.host) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              onPressed: _openWallet,
+                              child: const Text(
+                                'Add Balance',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -488,7 +528,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           _shortcut(
             Icons.privacy_tip_outlined,
             'Privacy',
-            () => _open(const PrivacyScreen()),
+            () => _open(const PrivacyScreen(host: true)),
           ),
         const SizedBox(height: 10),
         Text.rich(
@@ -524,7 +564,17 @@ class _ProfileScreenState extends State<ProfileScreen>
     String? detail,
   }) => Card(
     child: ListTile(
-      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      leading: widget.host
+          ? Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: guftaguMint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: guftaguTeal, size: 20),
+            )
+          : Icon(icon, color: Theme.of(context).colorScheme.primary),
       title: Text(label),
       trailing: detail == null ? const Icon(Icons.chevron_right) : Text(detail),
       onTap: onTap,
@@ -634,7 +684,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       InputDecoration(
         filled: true,
         fillColor: Colors.white,
-        prefixIcon: Icon(icon),
+        prefixIcon: Icon(icon, color: widget.host ? guftaguTeal : null),
         suffixIcon: dropdown ? const Icon(Icons.keyboard_arrow_down) : null,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
@@ -709,7 +759,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           bottom: 0,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: colors.primary,
+                              color: widget.host ? guftaguTeal : colors.primary,
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 2),
                             ),
@@ -817,7 +867,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ),
                   const SizedBox(height: 8),
                   FilledButton(
-                    style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: widget.host ? guftaguTeal : null,
+                      shape: const StadiumBorder(),
+                    ),
                     onPressed: busy ? null : _save,
                     child: Text(_saving ? 'Saving' : 'Save Profile'),
                   ),
@@ -897,7 +950,18 @@ class _ProfileScreenState extends State<ProfileScreen>
     final languages = _languages;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_editing ? 'Edit Profile' : 'My Profile'),
+        backgroundColor: widget.host ? guftaguCream : null,
+        title: widget.host
+            ? Row(
+                children: [
+                  const GuftaguMark(),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(_editing ? 'Edit Profile' : 'My Profile'),
+                  ),
+                ],
+              )
+            : Text(_editing ? 'Edit Profile' : 'My Profile'),
         actions: [
           if (_editing)
             TextButton(
@@ -957,7 +1021,9 @@ class _ProfileScreenState extends State<ProfileScreen>
       ),
       body: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: profileBackdrop(Theme.of(context).colorScheme),
+          gradient: widget.host
+              ? guftaguBackdrop
+              : profileBackdrop(Theme.of(context).colorScheme),
         ),
         child: SafeArea(
           child: _loading

@@ -9,6 +9,51 @@ import 'package:http/testing.dart';
 
 void main() {
   testWidgets(
+    'host profile retains its details and saves on a compact screen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final profile = <String, dynamic>{
+        'displayName': 'Test host',
+        'bio': 'I help people practise English.',
+        'approvalStatus': 'approved',
+        'languageIds': ['en', 'hi'],
+        'languages': [
+          {'id': 'en', 'label': 'English'},
+          {'id': 'hi', 'label': 'Hindi'},
+        ],
+      };
+      Map<String, dynamic>? saved;
+      final client = MockClient((request) async {
+        if (request.method == 'PATCH') {
+          saved = jsonDecode(request.body) as Map<String, dynamic>;
+          profile.addAll(saved!);
+        }
+        return http.Response(jsonEncode(profile), 200);
+      });
+      addTearDown(client.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileScreen(token: 'host-test', host: true, client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Application: approved'), findsOneWidget);
+      expect(find.text('English, Hindi'), findsOneWidget);
+      expect(find.text('Add Balance'), findsNothing);
+      await tester.tap(find.text('Edit Profile'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Updated host');
+      await tester.ensureVisible(find.text('Save Profile'));
+      await tester.tap(find.text('Save Profile'));
+      await tester.pumpAndSettle();
+      expect(saved?['displayName'], 'Updated host');
+      expect(find.text('Updated host'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'profile fields are centered and state changes clear city before saving',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 850));

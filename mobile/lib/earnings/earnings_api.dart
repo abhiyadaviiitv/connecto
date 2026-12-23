@@ -6,11 +6,18 @@ import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
 import 'mock_earnings_api.dart';
 
+typedef PayoutMethod = ({
+  String id,
+  String label,
+  String status,
+  bool selectable,
+});
+
 typedef EarningsData = ({
   int availablePaise,
   int heldPaise,
   List<WithdrawalRequest> requests,
-  List<({String id, String label})> payoutAccounts,
+  List<PayoutMethod> payoutAccounts,
   List<({String reason, int amountPaise})> entries,
 });
 
@@ -21,11 +28,12 @@ class EarningsApi {
   Future<Map<String, dynamic>> _send({
     Map<String, Object>? body,
     String? key,
+    String path = '/api/host/earnings',
   }) async {
     final auth = await NativeProviders.auth();
     final token = await auth.currentUser?.getIdToken();
     if (token == null) throw StateError('Sign in to manage host earnings.');
-    final uri = AuthClient.endpoint('/api/host/earnings');
+    final uri = AuthClient.endpoint(path);
     final headers = {
       'Authorization': 'Bearer $token',
       if (body != null) 'Content-Type': 'application/json',
@@ -71,10 +79,7 @@ class EarningsApi {
           .toList(),
       payoutAccounts: (data['payoutAccounts'] as List)
           .cast<Map<String, dynamic>>()
-          .map(
-            (row) =>
-                (id: row['id'] as String, label: row['maskedLabel'] as String),
-          )
+          .map(_payout)
           .toList(),
       entries: (data['entries'] as List)
           .cast<Map<String, dynamic>>()
@@ -88,6 +93,24 @@ class EarningsApi {
           .toList(),
     );
   }
+
+  PayoutMethod _payout(Map<String, dynamic> row, {bool manual = false}) {
+    final status = (row['status'] as String?) ?? 'approved';
+    return (
+      id: row['id'] as String,
+      label: row['maskedLabel'] as String,
+      status: status,
+      selectable:
+          status == 'approved' ||
+          (status == 'pending' && (manual || row['provider'] == 'manual')),
+    );
+  }
+
+  Future<PayoutMethod> savePayoutMethod(Map<String, Object> details) async =>
+      _payout(
+        await _send(path: '/api/host/payout-methods', body: details),
+        manual: true,
+      );
 
   Future<WithdrawalRequest> requestWithdrawal({
     required String operation,

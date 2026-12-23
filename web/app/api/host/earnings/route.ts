@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { authenticate } from "../../../../src/server/modules/auth/identity";
 import { getEarningsStatement, holdEarnings } from "../../../../src/server/modules/billing/earnings";
+import { selectablePayoutStatus } from "../../../../src/server/modules/withdrawals/payout-methods";
 import { getDatabase } from "../../../../src/server/shared/db";
 import { HttpError, respondToApiError } from "../../../../src/server/shared/http-error";
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       getEarningsStatement(db, hostId),
       db.collection("withdrawal_requests").find({ hostId }, { projection: requestFields })
         .sort({ createdAt: -1, id: -1 }).limit(50).toArray(),
-      db.collection("payout_accounts").find({ hostId, status: "approved" }, { projection: { _id: 0, id: 1, maskedLabel: 1 } }).toArray(),
+      db.collection("payout_accounts").find({ hostId, retiredAt: { $exists: false }, status: { $in: ["approved", "pending", "rejected"] } }, { projection: { _id: 0, id: 1, maskedLabel: 1, status: 1, provider: 1 } }).sort({ createdAt: -1, id: 1 }).toArray(),
     ]);
     return Response.json({ ...statement, withdrawals, payoutAccounts }, { headers: noStore });
   } catch (error) {
@@ -59,8 +60,8 @@ export async function POST(request: Request) {
         }
         return { withdrawal: existing, created: false };
       }
-      const approved = await db.collection("payout_accounts").findOne({ id: payoutAccountId, hostId, status: "approved" }, { session });
-      if (!approved) throw new HttpError(404, "PAYOUT_ACCOUNT_NOT_FOUND", "Select an approved payout account");
+      const payout = await db.collection("payout_accounts").findOne({ id: payoutAccountId, hostId, ...selectablePayoutStatus }, { session, projection: { _id: 1 } });
+      if (!payout) throw new HttpError(404, "PAYOUT_ACCOUNT_NOT_FOUND", "Select an available payout method");
       const withdrawal = { id: randomUUID(), payoutAccountId, amountPaise, status: "pending", createdAt: new Date() };
       await holdEarnings(db, session, withdrawal.id, hostId, amountPaise);
       await withdrawals.insertOne({ ...withdrawal, hostId, operationId, currency: "INR" }, { session });

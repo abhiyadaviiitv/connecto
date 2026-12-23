@@ -54,7 +54,7 @@ export const schema = {
   billing_entries: entity({ sessionId: s, operationId: s, customerChargePaise: n, hostCreditPaise: n, platformPaise: n, paidPaise: n, promoPaise: n, units: p }, {}, [u({ operationId: 1 }), i({ sessionId: 1, createdAt: 1 })]),
   earnings_accounts: entity({ hostId: s, currency, availablePaise: n, heldPaise: n, paidOutPaise: n }, {}, [u({ hostId: 1, currency: 1 })]),
   earnings_ledger: entity({ hostId: s, operationId: s, availableDeltaPaise: delta, heldDeltaPaise: delta, paidOutDeltaPaise: delta, reason: e("session_credit", "withdrawal_hold", "withdrawal_release", "payout", "adjustment"), referenceId: s }, {}, [u({ hostId: 1, operationId: 1 }), i({ hostId: 1, createdAt: -1 })]),
-  payout_accounts: entity({ hostId: s, provider: s, providerAccountRef: s, maskedLabel: s, status: approval }, {}, [u({ provider: 1, providerAccountRef: 1 }), i({ hostId: 1 })]),
+  payout_accounts: entity({ hostId: s, provider: s, providerAccountRef: s, maskedLabel: s, status: approval }, { encryptedDetails: s, retiredAt: d }, [u({ provider: 1, providerAccountRef: 1 }), i({ hostId: 1 })]),
   withdrawal_requests: entity({ hostId: s, payoutAccountId: s, amountPaise: p, currency, status: e("pending", "approved", "rejected", "processing", "paid", "failed"), operationId: s }, { reviewerId: s, reviewedAt: d, providerPayoutId: s, reason: s }, [u({ hostId: 1, operationId: 1 }), i({ status: 1, createdAt: 1 }), { key: { providerPayoutId: 1 }, unique: true, sparse: true }]),
   withdrawal_holds: entity({ withdrawalId: s, hostId: s, amountPaise: p, state: e("held", "released", "settled") }, {}, [u({ withdrawalId: 1 })]),
   blocks: entity({ blockerId: s, blockedId: s }, {}, [u({ blockerId: 1, blockedId: 1 })]),

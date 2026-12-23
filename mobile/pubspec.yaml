@@ -35,6 +35,7 @@ flutter:
     - assets/profile/india-districts.json
     - assets/profile/become-a-connecto-expert.png
     - assets/stitch/connecto-mark.png
+    - assets/stitch/guftagu-mark.webp
     - assets/auth/
 dev_dependencies:
   flutter_lints: ^6.0.0

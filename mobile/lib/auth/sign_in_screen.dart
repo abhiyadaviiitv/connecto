@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../design/guftagu_host_theme.dart';
 import '../notifications/device_notifications.dart';
 import '../onboarding/onboarding_screen.dart';
 import 'auth_client.dart';
@@ -15,14 +16,9 @@ import 'native_providers.dart';
 import 'phone_sign_in_screen.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({
-    required this.onSignedIn,
-    required this.brandName,
-    super.key,
-  });
+  const SignInScreen({required this.onSignedIn, super.key});
 
   final Widget Function(SignedInAccount) onSignedIn;
-  final String brandName;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -265,13 +261,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final compact = MediaQuery.sizeOf(context).height < 740;
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFCE0F1), Color(0xFFFCF6FF), Color(0xFFE3DEFF)],
-          ),
-        ),
+        decoration: const BoxDecoration(gradient: guftaguBackdrop),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -290,21 +280,22 @@ class _SignInScreenState extends State<SignInScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          ShaderMask(
-                            blendMode: BlendMode.srcIn,
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [Color(0xFF6948D6), Color(0xFFDA2866)],
-                            ).createShader(bounds),
-                            child: Text(
-                              widget.brandName,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.displaySmall?.copyWith(
-                                fontSize: creating ? 30 : (compact ? 32 : 36),
-                                fontFamily: 'serif',
-                                fontStyle: FontStyle.italic,
-                                color: Colors.white,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const GuftaguMark(),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Guftagu',
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        color: guftaguInk,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Text(

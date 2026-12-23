@@ -18,6 +18,7 @@ import 'chat/chat_screen.dart';
 import 'design/connecto_theme.dart';
 import 'design/customer_activity.dart';
 import 'design/host_portrait.dart';
+import 'design/guftagu_host_theme.dart';
 import 'design/money.dart';
 import 'discovery/customer_home.dart';
 import 'earnings/host_earnings.dart';
@@ -40,7 +41,7 @@ class ConnectoApp extends StatelessWidget {
     return MaterialApp(
       title: brand.title,
       theme: connectoTheme(brand.seedColor),
-      home: SignInScreen(onSignedIn: _signedInHome, brandName: brand.title),
+      home: SignInScreen(onSignedIn: _signedInHome),
     );
   }
 }
@@ -69,13 +70,20 @@ Widget _signedInHome(SignedInAccount account) {
     }
   }
   final message = switch (account.role) {
-    null => 'Your identity is verified. Connecto onboarding is the next step.',
-    'admin' => 'Use the Connecto Admin website for staff access.',
-    _ => 'Your Connecto account is pending approval.',
+    null => 'Your identity is verified. Guftagu onboarding is the next step.',
+    'admin' => 'Use the staff dashboard for admin access.',
+    _ => 'Your Guftagu account is pending approval.',
   };
   return Scaffold(
     appBar: AppBar(
-      title: const Text('Connecto account'),
+      backgroundColor: guftaguCream,
+      title: const Row(
+        children: [
+          GuftaguMark(),
+          SizedBox(width: 8),
+          Flexible(child: Text('Guftagu account')),
+        ],
+      ),
       actions: [
         if (!kIsWeb &&
             defaultTargetPlatform == TargetPlatform.android &&
@@ -90,23 +98,28 @@ Widget _signedInHome(SignedInAccount account) {
               tooltip: 'Privacy',
               icon: const Icon(Icons.privacy_tip_outlined),
               onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const PrivacyScreen(host: true),
+                ),
               ),
             ),
           ),
       ],
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        ScreenIntro(
-          icon: Icons.account_circle_outlined,
-          title: account.status == 'pending'
-              ? 'Approval pending'
-              : 'Your account',
-          description: message,
-        ),
-      ],
+    body: DecoratedBox(
+      decoration: const BoxDecoration(gradient: guftaguBackdrop),
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          ScreenIntro(
+            icon: Icons.account_circle_outlined,
+            title: account.status == 'pending'
+                ? 'Approval pending'
+                : 'Your account',
+            description: message,
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -296,7 +309,7 @@ class _RoleHomeState extends State<_RoleHome> {
               (
                 label: 'Privacy',
                 icon: Icons.privacy_tip_outlined,
-                body: const PrivacyScreen(),
+                body: const PrivacyScreen(host: true),
                 ownsAppBar: true,
               ),
             ],
@@ -312,14 +325,30 @@ class _RoleHomeState extends State<_RoleHome> {
             ),
         ];
     final current = tabs[selected];
+    final brandedHostHeader = live && !customer && !current.ownsAppBar;
     return Scaffold(
       appBar: current.ownsAppBar
           ? null
           : AppBar(
               backgroundColor: live && customer
                   ? const Color(0xFFF8DDE8)
+                  : brandedHostHeader
+                  ? guftaguCream
                   : null,
-              title: live && customer && selected == 0
+              title: brandedHostHeader
+                  ? Row(
+                      children: [
+                        const GuftaguMark(),
+                        const SizedBox(width: 9),
+                        Flexible(
+                          child: Text(
+                            selected == 0 ? 'Guftagu' : current.label,
+                            style: const TextStyle(color: guftaguInk),
+                          ),
+                        ),
+                      ],
+                    )
+                  : live && customer && selected == 0
                   ? Row(
                       children: [
                         Image.asset(

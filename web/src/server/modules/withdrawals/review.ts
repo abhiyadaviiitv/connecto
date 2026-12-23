@@ -4,6 +4,7 @@ import type { ClientSession, Db } from "mongodb";
 import { z } from "zod";
 import { releaseHold, settleHold } from "../billing/earnings";
 import { HttpError } from "../../shared/http-error";
+import { manualPayoutProvider } from "./payout-methods";
 
 export const withdrawalStatuses = ["pending", "approved", "rejected", "processing", "paid", "failed"] as const;
 export const withdrawalStatus = z.enum(withdrawalStatuses);
@@ -48,7 +49,7 @@ export async function listWithdrawals(db: Db, status: Status, page: number, page
     ).toArray(),
     db.collection("payout_accounts").find(
       { id: { $in: real.map(({ payoutAccountId }) => payoutAccountId) } },
-      { projection: { _id: 0, id: 1, hostId: 1, maskedLabel: 1 } },
+      { projection: { _id: 0, id: 1, hostId: 1, maskedLabel: 1, provider: 1 } },
     ).toArray(),
   ]);
   const hostById = new Map(hosts.map(({ id, displayName }) => [id, displayName as string]));
@@ -61,6 +62,7 @@ export async function listWithdrawals(db: Db, status: Status, page: number, page
       return {
         ...row,
         demo,
+        manualPayout: payout?.hostId === hostId && payout.provider === manualPayoutProvider,
         hostName: demo ? "Demo host" : hostById.get(hostId) ?? "Host unavailable",
         payoutLabel: demo ? "Demo bank account" : payout?.hostId === hostId ? String(payout.maskedLabel) : "Payout method unavailable",
       };
@@ -133,13 +135,14 @@ const realDecision = z.strictObject({
   status: z.enum(["approved", "rejected", "processing", "paid"]),
   reason: z.string().trim().max(500).optional(),
   payoutReference: z.string().trim().max(128).optional(),
+  payoutVerified: z.boolean().optional(),
 }).refine(({ status, reason, payoutReference }) =>
   (status !== "rejected" || !!reason) && (status !== "paid" || !!payoutReference));
 
 export async function decideWithdrawal(db: Db, adminId: string, input: unknown) {
   const parsed = realDecision.safeParse(input);
   if (!parsed.success) throw new HttpError(400, "INVALID_WITHDRAWAL_DECISION", "Provide the required decision details");
-  const { id, status, reason, payoutReference } = parsed.data;
+  const { id, status, reason, payoutReference, payoutVerified } = parsed.data;
   const from = { approved: "pending", rejected: "pending", processing: "approved", paid: "processing" };
   return db.client.withSession((session) => session.withTransaction(async () => {
     await requireWithdrawalAdmin(db, adminId, session, false);
@@ -148,9 +151,26 @@ export async function decideWithdrawal(db: Db, adminId: string, input: unknown) 
       { id, operationId: { $not: demoOperation }, status: from[status] as Status },
       { $set: { status, updatedAt: now, reviewerId: adminId, reviewedAt: now,
         ...(reason ? { reason } : {}), ...(status === "paid" ? { providerPayoutId: payoutReference } : {}) } },
-      { session, projection: { hostId: 1 } },
+      { session, projection: { hostId: 1, payoutAccountId: 1 } },
     );
     if (!result) throw new HttpError(409, "WITHDRAWAL_CONFLICT", "This withdrawal has changed");
+    if (status === "approved") {
+      const payouts = db.collection("payout_accounts");
+      const payout = await payouts.findOne({ id: result.payoutAccountId, hostId: result.hostId }, { session,
+        projection: { provider: 1, status: 1, encryptedDetails: 1 },
+      });
+      if (payout?.provider === manualPayoutProvider) {
+        if (!payoutVerified) {
+          throw new HttpError(400, "PAYOUT_DETAILS_CONFIRMATION_REQUIRED", "Verify the payout destination before approval");
+        }
+        if (!payout.encryptedDetails || !["pending", "approved"].includes(String(payout.status))) {
+          throw new HttpError(409, "PAYOUT_DETAILS_UNAVAILABLE", "Payout details are unavailable");
+        }
+        if (payout.status === "pending") {
+          await payouts.updateOne({ _id: payout._id, status: "pending" }, { $set: { status: "approved", updatedAt: now } }, { session });
+        }
+      }
+    }
     if (status === "rejected") await releaseHold(db, session, id);
     if (status === "paid") await settleHold(db, session, id, payoutReference!);
     await recordAuditEvent(db, session, { actorId: adminId, action: `withdrawal_${status}`,

@@ -32,7 +32,8 @@ void main() {
     await tester.enterText(amount, '500.25');
     await tester.tap(review);
     await tester.pumpAndSettle();
-    expect(find.text('Available after request ₹750.50'), findsOneWidget);
+    expect(find.text('Available after request'), findsOneWidget);
+    expect(find.text('₹750.50'), findsOneWidget);
     await tester.tap(find.text('Edit request'));
     await tester.pumpAndSettle();
     expect(find.text('500.25'), findsOneWidget);

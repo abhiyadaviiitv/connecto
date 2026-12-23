@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 
 import 'auth_client.dart';
 import 'native_providers.dart';
@@ -187,7 +188,17 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     final codeSent = _verificationId != null;
     final busy = _sending || _checking;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in with phone')),
+      backgroundColor: guftaguCream,
+      appBar: AppBar(
+        backgroundColor: guftaguCream,
+        title: const Row(
+          children: [
+            GuftaguMark(),
+            SizedBox(width: 8),
+            Flexible(child: Text('Sign in with phone')),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 
 enum OnboardingAccountType { customer, host }
 
@@ -137,7 +138,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final development = widget.consentVersion == _developmentConsentVersion;
     final editable = !_submitting && !_submitted;
     return Scaffold(
-      appBar: AppBar(title: const Text('Set up your account')),
+      backgroundColor: guftaguCream,
+      appBar: AppBar(
+        backgroundColor: guftaguCream,
+        title: const Row(
+          children: [
+            GuftaguMark(),
+            SizedBox(width: 8),
+            Flexible(child: Text('Set up your account')),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: Form(
           key: _form,
@@ -147,7 +158,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const ScreenIntro(
                 icon: Icons.verified_user_outlined,
                 title: 'Age and consent',
-                description: 'You must be 18 or older to use Connecto.',
+                description: 'You must be 18 or older to use Guftagu.',
               ),
               TextFormField(
                 controller: _birthDate,
@@ -247,11 +258,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ],
                 ),
               ),
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
+                  side: BorderSide(
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),

@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
-import '../design/customer_activity.dart';
+import '../design/guftagu_host_theme.dart';
 
 class HostApplicationScreen extends StatefulWidget {
   const HostApplicationScreen({
@@ -33,7 +33,6 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
   late final _client = widget.client ?? http.Client();
   final _form = GlobalKey<FormState>();
   final _languageField = GlobalKey();
-  static const _hero = 'assets/profile/become-a-connecto-expert.png';
   static const _genderOptions = {
     'woman': 'Woman',
     'man': 'Man',
@@ -273,7 +272,7 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              style: activityButtonStyle,
+              style: guftaguActionStyle,
               onPressed: () => Navigator.pop(dialog, selected),
               child: const Text('Done'),
             ),
@@ -295,10 +294,42 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final applying = _status == 'not_applied';
+    final text = Theme.of(context).textTheme;
+    final (
+      statusIcon,
+      statusTitle,
+      statusCopy,
+      statusColor,
+    ) = switch (_status) {
+      'approved' => (
+        Icons.verified_outlined,
+        'Application approved',
+        'Your host account is ready.',
+        guftaguMint,
+      ),
+      'pending' => (
+        Icons.schedule_outlined,
+        'Pending admin review',
+        'You can keep using your customer account while we review your application.',
+        guftaguCoral,
+      ),
+      'rejected' => (
+        Icons.info_outline,
+        'Application declined',
+        _reason ?? 'The review team declined your application.',
+        colors.errorContainer,
+      ),
+      _ => (
+        Icons.fact_check_outlined,
+        'Application status unavailable',
+        'Refresh to check your application.',
+        guftaguCream,
+      ),
+    };
     return Scaffold(
-      appBar: activityAppBar('Become an Expert'),
+      appBar: guftaguHostAppBar('Become an Expert'),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: activityGradient),
+        decoration: const BoxDecoration(gradient: guftaguBackdrop),
         child: SafeArea(
           top: false,
           child: Center(
@@ -314,45 +345,38 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (applying) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: AspectRatio(
-                            aspectRatio: 2,
-                            child: Image.asset(
-                              _hero,
-                              fit: BoxFit.contain,
-                              semanticLabel: 'Become an Expert on Connecto. Share your knowledge, help users and earn with your expertise. Reach more users, earn for your sessions, and get a verified badge.',
-                            ),
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            gradient: guftaguPanel,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.workspace_premium_outlined,
+                                color: guftaguCoral,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Apply to host',
+                                style: text.headlineSmall?.copyWith(
+                                  color: guftaguCream,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Tell us about your experience, languages, and availability. We review each application before approval.',
+                                style: text.bodySmall?.copyWith(
+                                  color: guftaguMint,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        const Card(
-                          color: Colors.white,
-                          margin: EdgeInsets.zero,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.info_outline,
-                                  size: 18,
-                                  color: activityBlue,
-                                ),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'An administrator reviews each application before approval.',
-                                    style: TextStyle(color: activityMuted),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Card(
                           color: Colors.white,
                           margin: EdgeInsets.zero,
@@ -519,99 +543,50 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
                           ),
                         ),
                       ] else if (_status != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: switch (_status) {
-                              'approved' => const Color(0xFFC2FFD2),
-                              'rejected' => colors.errorContainer,
-                              'pending' => const Color(0xFFFFDBCA),
-                              _ => colors.surfaceContainerLow,
-                            },
-                            borderRadius: BorderRadius.circular(20),
+                        Material(
+                          color: statusColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                switch (_status) {
-                                  'approved' => Icons.verified_outlined,
-                                  'rejected' => Icons.error_outline,
-                                  'pending' => Icons.schedule,
-                                  _ => Icons.fact_check_outlined,
-                                },
-                                color: switch (_status) {
-                                  'approved' => const Color(0xFF00210F),
-                                  'rejected' => colors.onErrorContainer,
-                                  'pending' => const Color(0xFF331200),
-                                  _ => colors.onSurfaceVariant,
-                                },
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      switch (_status) {
-                                        'pending' => 'Pending admin review',
-                                        'approved' => 'Application approved',
-                                        'rejected' => 'Application declined',
-                                        _ => 'Application status unavailable',
-                                      },
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            color: switch (_status) {
-                                              'approved' => const Color(
-                                                0xFF00210F,
-                                              ),
-                                              'rejected' =>
-                                                colors.onErrorContainer,
-                                              'pending' => const Color(
-                                                0xFF331200,
-                                              ),
-                                              _ => colors.onSurface,
-                                            },
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(statusIcon, color: guftaguInk),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          statusTitle,
+                                          style: text.titleMedium?.copyWith(
+                                            color: guftaguInk,
                                           ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      switch (_status) {
-                                        'pending' => 'You can keep using your customer account while we review your application.',
-                                        'approved' =>
-                                          'Your host account is ready.',
-                                        'rejected' => _reason ?? 'The review team declined your application.',
-                                        _ =>
-                                          'Refresh to check your application.',
-                                      },
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: switch (_status) {
-                                              'approved' => const Color(
-                                                0xFF00210F,
-                                              ),
-                                              'rejected' =>
-                                                colors.onErrorContainer,
-                                              'pending' => const Color(
-                                                0xFF331200,
-                                              ),
-                                              _ => colors.onSurfaceVariant,
-                                            },
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          statusCopy,
+                                          style: text.bodySmall?.copyWith(
+                                            color: guftaguInk,
                                           ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
                         if (_status == 'approved' && widget.onApproved != null)
                           FilledButton(
+                            style: guftaguActionStyle,
                             onPressed: _busy
                                 ? null
                                 : () => _request(openHost: true),
@@ -666,7 +641,7 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         icon: const Icon(Icons.send_outlined),
-                        style: activityButtonStyle,
+                        style: guftaguActionStyle,
                         onPressed: _busy || widget.languages.isEmpty
                             ? null
                             : () => _request(submit: true),

@@ -9,6 +9,8 @@ import {
 } from "../../../../../src/server/modules/withdrawals/review";
 import { getDatabase } from "../../../../../src/server/shared/db";
 import { HttpError } from "../../../../../src/server/shared/http-error";
+import { revealManualPayout } from "../../../../../src/server/modules/withdrawals/payout-methods";
+import { PayoutDetails } from "./payout-details";
 
 const path = "/admin/withdrawals";
 const statusLabels = {
@@ -22,6 +24,8 @@ const messages: Record<string, string> = {
   WITHDRAWAL_CONFLICT: "This withdrawal has changed. Check its current status.",
   WITHDRAWAL_DEMO_DISABLED: "Demo actions are only available in the development database.",
   ADMIN_REQUIRED: "An active staff account is required.",
+  PAYOUT_DETAILS_CONFIRMATION_REQUIRED: "Verify the beneficiary details before approving.",
+  PAYOUT_DETAILS_UNAVAILABLE: "The payout destination is unavailable.",
   PAYOUT_CONFIRMATION_REQUIRED: "Confirm that the payout provider completed the transfer before recording it.",
 };
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
@@ -41,6 +45,16 @@ async function createSample() {
   redirect(`${path}?result=${encodeURIComponent(result)}`);
 }
 
+async function showDetails(id: string) {
+  "use server";
+  const adminId = await requireAdmin("withdrawals.review");
+  try {
+    return { details: await revealManualPayout(getDatabase(), adminId, id) };
+  } catch {
+    return { error: "Payout details are unavailable." };
+  }
+}
+
 async function saveDecision(form: FormData) {
   "use server";
   const adminId = await requireAdmin("withdrawals.review");
@@ -56,7 +70,7 @@ async function saveDecision(form: FormData) {
     const db = getDatabase();
     const hostId = await decide(db, adminId, {
       id: form.get("id"), status: form.get("status"), reason: form.get("reason") ?? undefined,
-      ...(demo ? {} : { payoutReference: form.get("payoutReference") ?? undefined }),
+      ...(demo ? {} : { payoutReference: form.get("payoutReference") ?? undefined, payoutVerified: form.get("payoutVerified") === "yes" }),
     });
     if (hostId) {
       after(async () => {
@@ -117,6 +131,8 @@ export default async function WithdrawalsPage({ searchParams }: {
             {row.reviewedAt && <><dt>Reviewed</dt><dd>{dateFormat.format(row.reviewedAt)} IST</dd></>}
             {row.reason && <><dt>Reason</dt><dd>{row.reason}</dd></>}
           </dl>
+          {row.manualPayout && ["pending", "approved", "processing"].includes(status) &&
+            <PayoutDetails action={showDetails.bind(null, row.id)} />}
           {(!row.demo || demoEnabled) && status === "pending" && (
             <form action={saveDecision} className="host-review-form">
               <input type="hidden" name="id" value={row.id} />
@@ -124,6 +140,10 @@ export default async function WithdrawalsPage({ searchParams }: {
               <label>Reason for decision <span>(required for rejection)</span>
                 <textarea name="reason" maxLength={500} rows={3} />
               </label>
+              {row.manualPayout && <label>
+                <input name="payoutVerified" type="checkbox" value="yes" />{" "}
+                I verified the beneficiary details before approving.
+              </label>}
               <div className="host-review-actions">
                 <button name="status" value="approved">Approve</button>
                 <button name="status" value="rejected">Reject</button>

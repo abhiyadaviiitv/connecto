@@ -192,7 +192,7 @@ class AuthClient {
           'Open the verification email, then sign in again.',
         );
       }
-      throw const SignInFailure('Connecto could not verify your account.');
+      throw const SignInFailure('Guftagu could not verify your account.');
     }
     final account = data['account'];
     if (account == null && data['onboardingRequired'] == true) {
@@ -505,7 +505,7 @@ class AuthClient {
             : null,
       );
     }
-    throw const SignInFailure('Connecto returned an invalid account response.');
+    throw const SignInFailure('Guftagu returned an invalid account response.');
   }
 
   Map<String, dynamic> _body(http.Response response) {

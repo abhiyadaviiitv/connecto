@@ -5,14 +5,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../design/guftagu_host_theme.dart';
 import 'call_client.dart';
 import 'call_video_track.dart';
 
 class CallRoom extends StatefulWidget {
-  const CallRoom({required this.client, required this.call, super.key});
+  const CallRoom({
+    required this.client,
+    required this.call,
+    this.host = false,
+    super.key,
+  });
 
   final CallClient client;
   final CallSession call;
+  final bool host;
 
   @override
   State<CallRoom> createState() => _CallRoomState();
@@ -293,70 +300,91 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
     final engine = _engine;
     final connection = _connection;
     final remoteUid = _remoteUid;
-    return PopScope(
-      canPop: false,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(_isVideo ? 'Video call' : 'Audio call'),
-          automaticallyImplyLeading: false,
-        ),
-        body: SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_isVideo &&
-                    !_closing &&
-                    engine != null &&
-                    connection != null &&
-                    remoteUid != null)
-                  Flexible(
-                    child: AspectRatio(
-                      aspectRatio: 3 / 4,
-                      child: AgoraVideoView(
-                        controller: VideoViewController.remote(
-                          rtcEngine: engine,
-                          canvas: VideoCanvas(uid: remoteUid),
-                          connection: connection,
-                        ),
+    final title = _isVideo ? 'Video call' : 'Audio call';
+    final content = SafeArea(
+      minimum: const EdgeInsets.all(16),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_isVideo &&
+                !_closing &&
+                engine != null &&
+                connection != null &&
+                remoteUid != null)
+              Flexible(
+                child: AspectRatio(
+                  aspectRatio: 3 / 4,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(widget.host ? 22 : 0),
+                    child: AgoraVideoView(
+                      controller: VideoViewController.remote(
+                        rtcEngine: engine,
+                        canvas: VideoCanvas(uid: remoteUid),
+                        connection: connection,
                       ),
                     ),
                   ),
-                if (!_isVideo || remoteUid == null)
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Theme.of(context)
-                        .colorScheme
-                        .primaryContainer,
-                    child: Icon(
-                      _isVideo ? Icons.videocam_outlined : Icons.call_outlined,
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(_status, textAlign: TextAlign.center),
                 ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _joined && !_closing ? _toggleMute : null,
-                  icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                  label: Text(_muted ? 'Unmute' : 'Mute'),
+              ),
+            if (!_isVideo || remoteUid == null)
+              CircleAvatar(
+                radius: widget.host ? 44 : 30,
+                foregroundColor: widget.host ? guftaguTeal : null,
+                backgroundColor: widget.host
+                    ? guftaguMint
+                    : Theme.of(context).colorScheme.primaryContainer,
+                child: Icon(
+                  _isVideo ? Icons.videocam_outlined : Icons.call_outlined,
                 ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
-                  ),
-                  onPressed: _closing ? null : () => _leave(endCall: true),
-                  icon: const Icon(Icons.call_end),
-                  label: const Text('End call'),
-                ),
-              ],
+              ),
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _status,
+                textAlign: TextAlign.center,
+                style: widget.host
+                    ? Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(color: guftaguInk)
+                    : null,
+              ),
             ),
-          ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              style: widget.host
+                  ? OutlinedButton.styleFrom(foregroundColor: guftaguTeal)
+                  : null,
+              onPressed: _joined && !_closing ? _toggleMute : null,
+              icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+              label: Text(_muted ? 'Unmute' : 'Mute'),
+            ),
+            if (widget.host) const SizedBox(height: 8),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              onPressed: _closing ? null : () => _leave(endCall: true),
+              icon: const Icon(Icons.call_end),
+              label: const Text('End call'),
+            ),
+          ],
         ),
+      ),
+    );
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        appBar: widget.host
+            ? guftaguHostAppBar(title, showBack: false)
+            : AppBar(title: Text(title), automaticallyImplyLeading: false),
+        body: widget.host
+            ? DecoratedBox(
+                decoration: const BoxDecoration(gradient: guftaguBackdrop),
+                child: content,
+              )
+            : content,
       ),
     );
   }

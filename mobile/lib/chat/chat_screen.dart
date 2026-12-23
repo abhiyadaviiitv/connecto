@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -48,6 +49,7 @@ class _ChatInboxState extends State<ChatInbox> {
             api: _api,
             conversation: conversation,
             peerLabel: conversation.peerDisplayName,
+            host: widget.account.role == 'host',
           ),
         ),
       );
@@ -71,9 +73,15 @@ class _ChatInboxState extends State<ChatInbox> {
   @override
   Widget build(BuildContext context) {
     final isCustomer = widget.account.role == 'customer';
+    final host = widget.account.role == 'host';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Chats'),
+        backgroundColor: host ? guftaguCream : null,
+        title: host
+            ? const Row(
+                children: [GuftaguMark(), SizedBox(width: 8), Text('Chats')],
+              )
+            : const Text('Chats'),
         actions: [
           IconButton(
             tooltip: 'Refresh chats',
@@ -82,102 +90,144 @@ class _ChatInboxState extends State<ChatInbox> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const ScreenIntro(
-              icon: Icons.chat_bubble_outline,
-              title: 'Conversations',
-            ),
-            if (isCustomer && widget.account.brandIds.isNotEmpty) ...[
-              TextField(
-                controller: _host,
-                decoration: const InputDecoration(labelText: 'Host ID'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _opening
-                    ? null
-                    : () {
-                        final host = _host.text.trim();
-                        if (host.isEmpty) {
-                          setState(() => _error = 'Enter a host ID.');
-                          return;
-                        }
-                        unawaited(
-                          _open(
-                            () =>
-                                _api.open(widget.account.brandIds.first, host),
-                          ),
-                        );
-                      },
-                child: const Text('Start chat'),
-              ),
-            ],
-            if (_error != null) Text(_error!),
-            FutureBuilder(
-              future: _conversations,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const LinearProgressIndicator();
-                }
-                if (snapshot.hasError) {
-                  return const Text(
-                    'Could not load chats. Tap Refresh to retry.',
-                  );
-                }
-                final chats = snapshot.data ?? [];
-                if (chats.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text('No conversations yet.'),
-                    ),
-                  );
-                }
-                final colors = Theme.of(context).colorScheme;
-                return Container(
-                  margin: const EdgeInsets.only(top: 12),
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: host ? guftaguBackdrop : null),
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (host)
+                Container(
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: colors.outlineVariant),
+                    gradient: guftaguPanel,
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
+                  child: Row(
                     children: [
-                      for (final (i, chat) in chats.indexed) ...[
-                        if (i > 0)
-                          Divider(height: 1, color: colors.outlineVariant),
-                        ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: colors.primaryContainer,
-                            child: Icon(
-                              Icons.chat_bubble_outline,
-                              color: colors.onPrimaryContainer,
-                              size: 18,
-                            ),
-                          ),
-                          title: Text(chat.peerDisplayName),
-                          trailing: Icon(
-                            Icons.chevron_right,
-                            color: colors.onSurfaceVariant,
-                          ),
-                          onTap: _opening ? null : () => _open(() async => chat),
+                      const Icon(
+                        Icons.chat_bubble_outline,
+                        color: guftaguCoral,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Conversations',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: guftaguCream),
                         ),
-                      ],
+                      ),
                     ],
                   ),
-                );
-              },
-            ),
-          ],
+                )
+              else
+                const ScreenIntro(
+                  icon: Icons.chat_bubble_outline,
+                  title: 'Conversations',
+                ),
+              if (isCustomer && widget.account.brandIds.isNotEmpty) ...[
+                TextField(
+                  controller: _host,
+                  decoration: const InputDecoration(labelText: 'Host ID'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: _opening
+                      ? null
+                      : () {
+                          final host = _host.text.trim();
+                          if (host.isEmpty) {
+                            setState(() => _error = 'Enter a host ID.');
+                            return;
+                          }
+                          unawaited(
+                            _open(
+                              () => _api.open(
+                                widget.account.brandIds.first,
+                                host,
+                              ),
+                            ),
+                          );
+                        },
+                  child: const Text('Start chat'),
+                ),
+              ],
+              if (_error != null) Text(_error!),
+              FutureBuilder(
+                future: _conversations,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const LinearProgressIndicator();
+                  }
+                  if (snapshot.hasError) {
+                    return const Text(
+                      'Could not load chats. Tap Refresh to retry.',
+                    );
+                  }
+                  final chats = snapshot.data ?? [];
+                  if (chats.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: host
+                              ? Colors.white
+                              : Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text('No conversations yet.'),
+                      ),
+                    );
+                  }
+                  final colors = Theme.of(context).colorScheme;
+                  return Card(
+                    margin: const EdgeInsets.only(top: 12),
+                    color: host ? Colors.white : colors.surfaceContainerLowest,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(
+                        color: host ? guftaguBorder : colors.outlineVariant,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (final (i, chat) in chats.indexed) ...[
+                          if (i > 0)
+                            Divider(height: 1, color: colors.outlineVariant),
+                          ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: host
+                                  ? guftaguMint
+                                  : colors.primaryContainer,
+                              child: Icon(
+                                Icons.chat_bubble_outline,
+                                color: host
+                                    ? guftaguTeal
+                                    : colors.onPrimaryContainer,
+                                size: 18,
+                              ),
+                            ),
+                            title: Text(chat.peerDisplayName),
+                            trailing: Icon(
+                              Icons.chevron_right,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            onTap: _opening
+                                ? null
+                                : () => _open(() async => chat),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -189,11 +239,13 @@ class ChatThread extends StatefulWidget {
     required this.api,
     required this.conversation,
     required this.peerLabel,
+    this.host = false,
     super.key,
   });
   final ChatApi api;
   final ChatConversation conversation;
   final String peerLabel;
+  final bool host;
 
   @override
   State<ChatThread> createState() => _ChatThreadState();
@@ -430,7 +482,25 @@ class _ChatThreadState extends State<ChatThread> {
     final canSend = _started && !_busy && !_ended && _pending == null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.peerLabel),
+        backgroundColor: widget.host ? guftaguCream : null,
+        title: widget.host
+            ? Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: guftaguMint,
+                    foregroundColor: guftaguTeal,
+                    child: Icon(Icons.person_outline),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      widget.peerLabel,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              )
+            : Text(widget.peerLabel),
         actions: [
           IconButton(
             onPressed: _started && !_busy && !_ended ? _end : null,
@@ -439,144 +509,168 @@ class _ChatThreadState extends State<ChatThread> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (_loading && !_started) const LinearProgressIndicator(),
-            if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TextStyle(color: colors.onErrorContainer),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: widget.host ? guftaguBackdrop : null,
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (_loading && !_started) const LinearProgressIndicator(),
+              if (_error case final error?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: messages.isEmpty && _started
-                  ? const Center(child: Text('No messages yet.'))
-                  : ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: messages.length + (_before == null ? 0 : 1),
-                      itemBuilder: (context, index) {
-                        if (index == messages.length) {
-                          return TextButton(
-                            onPressed: _loading
-                                ? null
-                                : () => _load(older: true),
-                            child: const Text('Load earlier messages'),
-                          );
-                        }
-                        final message = messages[index];
-                        return Align(
-                          alignment: message.mine
-                              ? Alignment.centerRight
-                              : Alignment.centerLeft,
-                          child: Container(
-                            constraints: BoxConstraints(
-                              maxWidth: MediaQuery.sizeOf(context).width * .74,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: message.mine
-                                  ? colors.primaryContainer
-                                  : colors.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: message.text == null
-                                ? _image(message)
-                                : Text(
-                                    message.text!,
-                                    style: TextStyle(
-                                      color: message.mine
-                                          ? colors.onPrimaryContainer
-                                          : colors.onSurface,
-                                    ),
-                                  ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-            if (_ended)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Chat ended'),
-              )
-            else if (_pending != null && _busy)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Sending…'),
-              )
-            else if (_pending != null)
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: _busy ? null : () => _send(_pending!),
-                    child: const Text('Retry message'),
-                  ),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() => _pending = null),
-                    child: const Text('Dismiss'),
-                  ),
-                ],
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: canSend ? _pickImage : null,
-                      tooltip: 'Attach image',
-                      icon: const Icon(Icons.attach_file),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _draft,
-                        enabled: canSend,
-                        maxLength: 1000,
-                        maxLines: 3,
-                        minLines: 1,
-                        decoration: const InputDecoration(
-                          labelText: 'Message',
-                          counterText: '',
-                          border: OutlineInputBorder(),
-                        ),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        style: TextStyle(color: colors.onErrorContainer),
                       ),
                     ),
-                    IconButton(
-                      onPressed: canSend
-                          ? () {
-                              final text = _draft.text.trim();
-                              if (text.isNotEmpty)
-                                unawaited(
-                                  _send({'type': 'text', 'text': text}),
-                                );
-                            }
-                          : null,
-                      tooltip: 'Send message',
-                      icon: const Icon(Icons.send),
+                  ),
+                ),
+              Expanded(
+                child: messages.isEmpty && _started
+                    ? const Center(child: Text('No messages yet.'))
+                    : ListView.builder(
+                        reverse: true,
+                        padding: const EdgeInsets.all(16),
+                        itemCount: messages.length + (_before == null ? 0 : 1),
+                        itemBuilder: (context, index) {
+                          if (index == messages.length) {
+                            return TextButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => _load(older: true),
+                              child: const Text('Load earlier messages'),
+                            );
+                          }
+                          final message = messages[index];
+                          return Align(
+                            alignment: message.mine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * .74,
+                              ),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: message.mine
+                                    ? (widget.host
+                                          ? guftaguTeal
+                                          : colors.primaryContainer)
+                                    : (widget.host
+                                          ? Colors.white
+                                          : colors.surfaceContainerHigh),
+                                borderRadius: widget.host
+                                    ? BorderRadius.only(
+                                        topLeft: const Radius.circular(18),
+                                        topRight: const Radius.circular(18),
+                                        bottomLeft: Radius.circular(
+                                          message.mine ? 18 : 5,
+                                        ),
+                                        bottomRight: Radius.circular(
+                                          message.mine ? 5 : 18,
+                                        ),
+                                      )
+                                    : BorderRadius.circular(16),
+                              ),
+                              child: message.text == null
+                                  ? _image(message)
+                                  : Text(
+                                      message.text!,
+                                      style: TextStyle(
+                                        color: message.mine
+                                            ? (widget.host
+                                                  ? Colors.white
+                                                  : colors.onPrimaryContainer)
+                                            : colors.onSurface,
+                                      ),
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              if (_ended)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Chat ended'),
+                )
+              else if (_pending != null && _busy)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Sending…'),
+                )
+              else if (_pending != null)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : () => _send(_pending!),
+                      child: const Text('Retry message'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _pending = null),
+                      child: const Text('Dismiss'),
                     ),
                   ],
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: canSend ? _pickImage : null,
+                        tooltip: 'Attach image',
+                        icon: const Icon(Icons.attach_file),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _draft,
+                          enabled: canSend,
+                          maxLength: 1000,
+                          maxLines: 3,
+                          minLines: 1,
+                          decoration: const InputDecoration(
+                            labelText: 'Message',
+                            counterText: '',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: canSend
+                            ? () {
+                                final text = _draft.text.trim();
+                                if (text.isNotEmpty)
+                                  unawaited(
+                                    _send({'type': 'text', 'text': text}),
+                                  );
+                              }
+                            : null,
+                        tooltip: 'Send message',
+                        color: widget.host ? guftaguTeal : null,
+                        icon: const Icon(Icons.send),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

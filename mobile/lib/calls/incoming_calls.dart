@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
+import '../brand.dart';
+import '../design/guftagu_host_theme.dart';
 import 'call_client.dart';
 import 'calls_screen.dart';
 
@@ -15,6 +17,7 @@ class IncomingCalls extends StatefulWidget {
     required this.account,
     required this.child,
     this.client,
+    this.brand,
     super.key,
   });
 
@@ -22,6 +25,7 @@ class IncomingCalls extends StatefulWidget {
   final Widget child;
   @visibleForTesting
   final CallClient? client;
+  final Brand? brand;
 
   @override
   State<IncomingCalls> createState() => _IncomingCallsState();
@@ -130,21 +134,53 @@ class _IncomingCallsState extends State<IncomingCalls>
       if (remaining != null && remaining <= Duration.zero) return;
       final overlay = Overlay.maybeOf(context, rootOverlay: true);
       if (overlay == null) return;
+      final brand = widget.brand ?? Brand.current;
       final banner = OverlayEntry(
-        builder: (context) => Positioned(
-          top: 0,
-          left: 12,
-          right: 12,
-          child: SafeArea(
-            bottom: false,
-            minimum: const EdgeInsets.only(top: 8),
-            child: _CallBanner(
-              call: call,
-              accept: () => _answer(call.id, 'accept'),
-              decline: () => _answer(call.id, 'decline'),
+        builder: (context) {
+          final panel = _CallBanner(
+            brand: brand,
+            call: call,
+            accept: () => _answer(call.id, 'accept'),
+            decline: () => _answer(call.id, 'decline'),
+          );
+          if (brand == Brand.connecto) {
+            return Positioned(
+              top: 0,
+              left: 12,
+              right: 12,
+              child: SafeArea(
+                bottom: false,
+                minimum: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: panel,
+                  ),
+                ),
+              ),
+            );
+          }
+          return Positioned.fill(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ModalBarrier(dismissible: false, color: Colors.black54),
+                SafeArea(
+                  minimum: const EdgeInsets.all(16),
+                  child: Align(
+                    alignment: brand == Brand.demoB
+                        ? Alignment.bottomCenter
+                        : Alignment.center,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: SingleChildScrollView(child: panel),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
+          );
+        },
       );
       overlay.insert(banner);
       _banner = banner;
@@ -220,75 +256,124 @@ class _IncomingCallsState extends State<IncomingCalls>
 
 class _CallBanner extends StatelessWidget {
   const _CallBanner({
+    required this.brand,
     required this.call,
     required this.accept,
     required this.decline,
   });
 
+  final Brand brand;
   final CallSession call;
   final VoidCallback accept;
   final VoidCallback decline;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: colors.surfaceContainerHigh,
-      elevation: 8,
-      borderRadius: BorderRadius.circular(40),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: colors.surfaceContainerHighest,
-              foregroundColor: colors.onSurfaceVariant,
-              child: const Icon(Icons.person),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    call.callerName ?? 'Connecto caller',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
+    final text = Theme.of(context).textTheme;
+    final video = call.service == 'video';
+    final compact = brand == Brand.connecto;
+    final avatar = CircleAvatar(
+      radius: compact ? 19 : 31,
+      backgroundColor: brand == Brand.demoB ? guftaguCoral : guftaguMint,
+      foregroundColor: guftaguTeal,
+      child: const Icon(Icons.person),
+    );
+    final details = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: compact
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Text(
+          call.callerName ?? 'Guftagu caller',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: compact ? TextAlign.start : TextAlign.center,
+          style: text.titleMedium?.copyWith(
+            color: compact ? guftaguCream : guftaguInk,
+          ),
+        ),
+        Text(
+          video ? 'Incoming video call' : 'Incoming audio call',
+          textAlign: compact ? TextAlign.start : TextAlign.center,
+          style: text.bodySmall?.copyWith(
+            color: compact ? guftaguMint : guftaguInk,
+          ),
+        ),
+      ],
+    );
+    final acceptIcon = video ? Icons.videocam : Icons.call;
+    final radius = BorderRadius.circular(compact ? 28 : 26);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Material(
+        color: guftaguCream,
+        elevation: 8,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: compact ? guftaguPanel : guftaguBackdrop,
+          ),
+          child: Padding(
+            padding: compact
+                ? const EdgeInsets.all(10)
+                : const EdgeInsets.all(20),
+            child: compact
+                ? Row(
+                    children: [
+                      avatar,
+                      const SizedBox(width: 8),
+                      Expanded(child: details),
+                      IconButton.filled(
+                        tooltip: 'Accept call',
+                        style: IconButton.styleFrom(
+                          backgroundColor: guftaguMint,
+                          foregroundColor: guftaguTeal,
+                        ),
+                        onPressed: accept,
+                        icon: Icon(acceptIcon),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.filled(
+                        tooltip: 'Decline call',
+                        style: IconButton.styleFrom(
+                          backgroundColor: guftaguCoral,
+                          foregroundColor: const Color(0xFF822631),
+                        ),
+                        onPressed: decline,
+                        icon: const Icon(Icons.call_end),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(child: avatar),
+                      const SizedBox(height: 10),
+                      details,
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        style: guftaguActionStyle,
+                        onPressed: accept,
+                        icon: Icon(acceptIcon),
+                        label: const Text('Accept call'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF822631),
+                          minimumSize: const Size(0, 48),
+                        ),
+                        onPressed: decline,
+                        icon: const Icon(Icons.call_end),
+                        label: const Text('Decline call'),
+                      ),
+                    ],
                   ),
-                  Text(
-                    call.service == 'video'
-                        ? 'Incoming video call'
-                        : 'Incoming audio call',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            IconButton.filled(
-              tooltip: 'Accept call',
-              style: IconButton.styleFrom(
-                backgroundColor: const Color(0xff167443),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: accept,
-              icon: const Icon(Icons.call),
-            ),
-            const SizedBox(width: 6),
-            IconButton.filled(
-              tooltip: 'Decline call',
-              style: IconButton.styleFrom(
-                backgroundColor: const Color(0xffbb2c37),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: decline,
-              icon: const Icon(Icons.call_end),
-            ),
-          ],
+          ),
         ),
       ),
     );

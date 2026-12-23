@@ -90,3 +90,11 @@ Open the public website at `/`. The download section shows the availability of e
 Staff use `/admin`. For navigation checks, use a production build with the rehearsal script below or an approved staging environment. Next.js development can compile routes on their first visit. The staff dashboard keeps the Firebase revocation check and reads current permissions from MongoDB on each request.
 
 The public Guftugu story at `/#story` uses four illustrated panels in `public/guftugu` with copy in `app/(public)/story-scenes.json`.
+
+## Manual host payouts
+
+Configure `MANUAL_PAYOUT_DETAILS_KEY` with a persistent 32-byte key encoded as 64 hex characters. Store the key in the environment secret store and back it up securely alongside the environment recovery procedures. Changing the key without migrating existing payout records makes the saved details unreadable. Use separate keys for development and production.
+
+A host saves a UPI ID or bank account from **Earnings ? Request withdrawal ? Add payout method**. The host receives a masked label. A new method can be selected immediately and is marked pending until finance verifies the beneficiary as part of approving the first withdrawal.
+
+Finance staff use **Admin ? Withdrawals ? Reveal payout details**. The reveal is audited. Verify the beneficiary in the payment service before approving, mark the withdrawal as processing when starting the external transfer, and record its reference after verifying completion. Rejection requires a reason and restores the earnings hold. Use fictional destinations and test balances in development.

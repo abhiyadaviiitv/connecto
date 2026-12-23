@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 import '../design/money.dart';
 
 import 'package:http/http.dart' as http;
@@ -192,7 +193,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
       return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => CallRoom(client: _client, call: call),
+        builder: (_) => CallRoom(client: _client, call: call, host: _isHost),
       ),
     );
   });
@@ -212,106 +213,122 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
     final call = _call;
     final ringing = call?.status == 'ringing';
     final accepted = call?.status == 'accepted' || call?.status == 'connected';
-    return Scaffold(
-      appBar: AppBar(title: const Text('Calls')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          ScreenIntro(
-            icon: Icons.call_outlined,
-            title: call != null
-                ? 'Call status: ${call.status}'
-                : 'No active call',
-            description: call == null && _isHost
-                ? 'Waiting for incoming calls.'
-                : null,
+    final content = ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        ScreenIntro(
+          icon: Icons.call_outlined,
+          title: call != null
+              ? 'Call status: ${call.status}'
+              : 'No active call',
+          description: call == null && _isHost
+              ? 'Waiting for incoming calls.'
+              : null,
+        ),
+        if (kDebugMode &&
+            widget.request == null &&
+            !_isHost &&
+            !ringing &&
+            !accepted) ...[
+          TextField(
+            controller: _host,
+            decoration: const InputDecoration(labelText: 'Test host ID'),
           ),
-          if (kDebugMode &&
-              widget.request == null &&
-              !_isHost &&
-              !ringing &&
-              !accepted) ...[
-            TextField(
-              controller: _host,
-              decoration: const InputDecoration(labelText: 'Test host ID'),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _busy ? null : () => _create('audio'),
-              child: const Text('Request audio call'),
-            ),
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-              OutlinedButton(
-                onPressed: _busy ? null : () => _create('video'),
-                child: const Text('Request video call'),
-              ),
-          ],
-          if (widget.request case final request?)
-            if (!ringing && !accepted && !_busy && _error != null)
-              OutlinedButton(
-                onPressed: () => _create(request.service),
-                child: const Text('Retry call'),
-              ),
-          if (ringing && _isHost) ...[
-            FilledButton(
-              onPressed: _busy ? null : () => _act('accept'),
-              child: const Text('Accept'),
-            ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy ? null : () => _create('audio'),
+            child: const Text('Request audio call'),
+          ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
             OutlinedButton(
-              onPressed: _busy ? null : () => _act('decline'),
-              child: const Text('Decline'),
+              onPressed: _busy ? null : () => _create('video'),
+              child: const Text('Request video call'),
             ),
-          ],
-          if (ringing && !_isHost)
+        ],
+        if (widget.request case final request?)
+          if (!ringing && !accepted && !_busy && _error != null)
             OutlinedButton(
-              onPressed: _busy ? null : () => _act('end'),
-              child: const Text('Cancel call'),
+              onPressed: () => _create(request.service),
+              child: const Text('Retry call'),
             ),
-          if (accepted) ...[
-            FilledButton(
-              onPressed: _busy ? null : _join,
-              child: const Text('Join call'),
+        if (ringing && _isHost) ...[
+          FilledButton.icon(
+            style: guftaguActionStyle,
+            icon: const Icon(Icons.call),
+            onPressed: _busy ? null : () => _act('accept'),
+            label: const Text('Accept'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF822631),
             ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _act('end'),
-              child: const Text('End call'),
+            onPressed: _busy ? null : () => _act('decline'),
+            icon: const Icon(Icons.call_end),
+            label: const Text('Decline'),
+          ),
+        ],
+        if (ringing && !_isHost)
+          OutlinedButton(
+            onPressed: _busy ? null : () => _act('end'),
+            child: const Text('Cancel call'),
+          ),
+        if (accepted) ...[
+          FilledButton(
+            style: _isHost ? guftaguActionStyle : null,
+            onPressed: _busy ? null : _join,
+            child: const Text('Join call'),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _act('end'),
+            child: const Text('End call'),
+          ),
+        ],
+        if (_presenceError != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFDBCA),
+              borderRadius: BorderRadius.circular(16),
             ),
-          ],
-          if (_presenceError != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFDBCA),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            child: Text(
+              _presenceError!,
+              style: const TextStyle(color: Color(0xFF331200)),
+            ),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Semantics(
+              liveRegion: true,
               child: Text(
-                _presenceError!,
-                style: const TextStyle(color: Color(0xFF331200)),
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
+                _error!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
                 ),
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
+    );
+    return Scaffold(
+      appBar: _isHost
+          ? guftaguHostAppBar('Calls')
+          : AppBar(title: const Text('Calls')),
+      body: _isHost
+          ? DecoratedBox(
+              decoration: const BoxDecoration(gradient: guftaguBackdrop),
+              child: content,
+            )
+          : content,
     );
   }
 }
