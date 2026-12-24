@@ -54,7 +54,11 @@ class DiscoveredHost {
       rating = (data['rating'] as num?)?.toDouble(),
       ratingCount = (data['ratingCount'] as num?)?.toInt() ?? 0,
       featured = data['featured'] == true,
+      favorite = data['favorite'] == true,
       status = data['status'] as String?,
+      availableServices = Set<String>.from(
+        data['availableServices'] as List? ?? const [],
+      ),
       rates =
           (data['rates'] as List?)
               ?.whereType<Map<String, dynamic>>()
@@ -80,8 +84,10 @@ class DiscoveredHost {
   final double? rating;
   final int ratingCount;
   final bool featured;
+  final bool favorite;
   final String? status;
   final List<HostRate> rates;
+  final Set<String> availableServices;
 }
 
 typedef DiscoveryOptions = ({
@@ -328,8 +334,10 @@ class AuthClient {
     })
   >
   hostDetails(String token, String hostId) async {
-    final uri = endpoint('/api/hosts')
-        .replace(pathSegments: ['api', 'hosts', hostId]);
+    final uri = endpoint(
+      '/api/hosts',
+      query: {'includeFavorite': 'true'},
+    ).replace(pathSegments: ['api', 'hosts', hostId]);
     final response = await _client
         .get(uri, headers: {'Authorization': 'Bearer $token'})
         .timeout(const Duration(seconds: 15));
@@ -354,6 +362,19 @@ class AuthClient {
           .map((rate) => HostRate.fromJson(rate as Map<String, dynamic>))
           .toList(),
     );
+  }
+
+  Future<void> setFavorite(String token, String hostId, bool saved) async {
+    final uri = endpoint('/api/hosts')
+        .replace(pathSegments: ['api', 'hosts', hostId]);
+    final headers = {'Authorization': 'Bearer $token'};
+    final response =
+        await (saved
+                ? _client.put(uri, headers: headers)
+                : _client.delete(uri, headers: headers))
+            .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200)
+      throw const SignInFailure('Could not update Favorites. Try again.');
   }
 
   Future<({String version, Uri terms, Uri privacy})> onboardingPolicy() async {
@@ -412,8 +433,12 @@ class AuthClient {
   Future<Map<String, dynamic>> profile(
     String token, {
     Map<String, Object?>? changes,
+    bool includeInterests = false,
   }) async {
-    final profileUri = endpoint('/api/profiles/me');
+    final profileUri = endpoint(
+      '/api/profiles/me',
+      query: {if (includeInterests) 'includeInterests': 'true'},
+    );
     final headers = {'Authorization': 'Bearer $token'};
     final request = changes == null
         ? _client.get(profileUri, headers: headers)

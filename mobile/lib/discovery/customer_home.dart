@@ -102,7 +102,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         ),
       ),
     );
-    if (mounted && blocked == true) {
+    if (mounted && (blocked == true || _filters['favoritesOnly'] == 'true')) {
       setState(() => _hosts.remove(host.id));
       await _load(1);
     }
@@ -140,7 +140,9 @@ class _CustomerHomeState extends State<CustomerHome> {
   void _category(String? id, {bool featured = false}) {
     final filters = Map.of(_filters)
       ..remove('categoryId')
-      ..remove('featuredOnly');
+      ..remove('featuredOnly')
+      ..remove('favoritesOnly')
+      ..remove('myInterests');
     if (id != null) filters['categoryId'] = id;
     if (featured) filters['featuredOnly'] = 'true';
     _applyFilters(filters);
@@ -199,7 +201,11 @@ class _CustomerHomeState extends State<CustomerHome> {
             children: [
               Expanded(
                 child: Text(
-                  _filters['featuredOnly'] == 'true' || _filters.isEmpty
+                  _filters['favoritesOnly'] == 'true'
+                      ? 'Favorites'
+                      : _filters['myInterests'] == 'true'
+                      ? 'My Interests'
+                      : _filters['featuredOnly'] == 'true'
                       ? 'Featured Experts'
                       : 'Discover Experts',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -224,16 +230,35 @@ class _CustomerHomeState extends State<CustomerHome> {
                 label: const Text('All'),
                 selected:
                     !_filters.containsKey('categoryId') &&
-                    _filters['featuredOnly'] != 'true',
+                    _filters['featuredOnly'] != 'true' &&
+                    _filters['favoritesOnly'] != 'true' &&
+                    _filters['myInterests'] != 'true',
                 onSelected: _loading ? null : (_) => _category(null),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Star'),
+                label: const Text('Featured'),
                 selected: _filters['featuredOnly'] == 'true',
                 onSelected: _loading
                     ? null
                     : (_) => _category(null, featured: true),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Favorites'),
+                avatar: const Icon(Icons.favorite_border, size: 16),
+                selected: _filters['favoritesOnly'] == 'true',
+                onSelected: _loading
+                    ? null
+                    : (_) => _applyFilters(const {'favoritesOnly': 'true'}),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('My Interests'),
+                selected: _filters['myInterests'] == 'true',
+                onSelected: _loading
+                    ? null
+                    : (_) => _applyFilters(const {'myInterests': 'true'}),
               ),
               for (final item in _options.categories.entries) ...[
                 const SizedBox(width: 8),
@@ -259,6 +284,10 @@ class _CustomerHomeState extends State<CustomerHome> {
               subtitle: Text(
                 _filters.isEmpty
                     ? 'Pull down to refresh.'
+                    : _filters['myInterests'] == 'true'
+                    ? 'Add interests in Edit Profile to find hosts with matching tags.'
+                    : _filters['favoritesOnly'] == 'true'
+                    ? 'Save a host using the heart on their profile.'
                     : 'Change your filters to broaden the search.',
               ),
               trailing: _filters.isEmpty

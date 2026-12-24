@@ -68,15 +68,19 @@ async function saveDecision(form: FormData) {
     const demo = form.get("demo") === "true";
     const decide = demo ? decideDemoWithdrawal : decideWithdrawal;
     const db = getDatabase();
+    const withdrawalId = form.get("id");
     const hostId = await decide(db, adminId, {
-      id: form.get("id"), status: form.get("status"), reason: form.get("reason") ?? undefined,
+      id: withdrawalId, status: form.get("status"), reason: form.get("reason") ?? undefined,
       ...(demo ? {} : { payoutReference: form.get("payoutReference") ?? undefined, payoutVerified: form.get("payoutVerified") === "yes" }),
     });
     if (hostId) {
       after(async () => {
         try {
           const host = await db.collection<{ brandIds: string[] }>("users").findOne({ id: hostId });
-          if (host) await deliverNotification(db, hostId, host.brandIds, "withdrawal_status");
+          if (host) await deliverNotification(db, hostId, host.brandIds, "withdrawal_status", {
+            status: target,
+            ...(typeof withdrawalId === "string" ? { withdrawalId } : {}),
+          });
         } catch {
           console.error("Withdrawal status notification failed");
         }

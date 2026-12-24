@@ -17,6 +17,7 @@ class CallSession {
       endReason = data['endReason'] as String?,
       service = data['service'] as String,
       callerName = data['callerName'] as String?,
+      hostId = data['hostId'] as String?,
       ringingExpiresAt = DateTime.tryParse(
         data['ringingExpiresAt'] as String? ?? '',
       );
@@ -26,6 +27,8 @@ class CallSession {
   final String? endReason;
   final String service;
   final String? callerName;
+  final String? hostId;
+  bool get readyToJoin => status == 'accepted' || status == 'connected';
   final DateTime? ringingExpiresAt;
   bool get active =>
       status == 'ringing' || status == 'accepted' || status == 'connected';

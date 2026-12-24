@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../design/connecto_theme.dart';
+import '../design/customer_activity.dart';
 import '../design/guftagu_host_theme.dart';
 import '../design/money.dart';
+import '../discovery/online_host_search.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -15,7 +17,19 @@ import 'call_client.dart';
 import 'call_room.dart';
 
 class CallsScreen extends StatefulWidget {
-  const CallsScreen({required this.account, this.request, super.key});
+  const CallsScreen({
+    required this.account,
+    this.request,
+    this.onDiscover,
+    this.initialCall,
+    this.peerName,
+    this.active = true,
+    super.key,
+  });
+  final VoidCallback? onDiscover;
+  final CallSession? initialCall;
+  final String? peerName;
+  final bool active;
   final SignedInAccount account;
   final ({String hostId, String brandId, String service, int rateVersion})?
   request;
@@ -27,7 +41,6 @@ class CallsScreen extends StatefulWidget {
 class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   final _http = http.Client();
   late final _client = CallClient(_http);
-  final _host = TextEditingController(text: 'day5_host');
   late final Timer _poll;
   Timer? _presence;
   bool _sendingPresence = false;
@@ -37,6 +50,9 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   bool _busy = false;
   bool _checking = false;
   int _revision = 0;
+  static final _openRooms = <String>{};
+  String? _attemptedRoom;
+  String? _peerName;
 
   bool get _isHost => widget.account.role == 'host';
 
@@ -44,6 +60,8 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _call = widget.initialCall;
+    _peerName = widget.peerName;
     if (widget.request case final request?) {
       unawaited(_create(request.service));
     } else {
@@ -61,7 +79,9 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _isHost) unawaited(_heartbeat());
+    if (state != AppLifecycleState.resumed) return;
+    if (_isHost) unawaited(_heartbeat());
+    unawaited(_refresh());
   }
 
   Future<void> _heartbeat() async {
@@ -130,16 +150,21 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _create(String service) => _run(() async {
-    final host = widget.request?.hostId ?? _host.text.trim();
-    var rate = widget.request?.rateVersion;
-    var brandId = widget.request?.brandId;
-    if (host.isEmpty) throw const CallFailure('Enter a host ID.');
+  Future<void> _create(
+    String service, {
+    String? selectedHost,
+    ({String brandId, int rateVersion})? confirmedQuote,
+  }) => _run(() async {
+    final host = selectedHost ?? widget.request?.hostId;
+    var rate = confirmedQuote?.rateVersion ?? widget.request?.rateVersion;
+    var brandId = confirmedQuote?.brandId ?? widget.request?.brandId;
+    if (host == null) throw const CallFailure('Choose an available host.');
     if (rate == null || brandId == null) {
       final token = widget.account.profileToken;
       if (token == null)
         throw const CallFailure('Sign in again before calling.');
       final details = await AuthClient(_http).hostDetails(token, host);
+      _peerName = details.host.name;
       final rates = details.rates.where((item) => item.service == service);
       final quote = rates.firstOrNull;
       rate = quote?.rateVersion;
@@ -154,7 +179,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('Start $service call?'),
+          title: Text('Start $service call with ${details.host.name}?'),
           content: Text('${formatPaise(quote.amountPaise)} / ${quote.unit}'),
           actions: [
             TextButton(
@@ -183,27 +208,101 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
 
   Future<void> _act(String action) => _run(() async {
     final call = _call;
-    if (call != null) _call = await _client.act(call.id, action);
+    if (call != null) {
+      if (_isHost) _peerName = call.callerName ?? _peerName;
+      _call = await _client.act(call.id, action);
+    }
   });
 
-  Future<void> _join() => _run(() async {
-    final call = _call;
-    if (call == null ||
-        (call.status != 'accepted' && call.status != 'connected'))
+  Future<void> _join(CallSession call) async {
+    if (!mounted ||
+        !widget.active ||
+        _busy ||
+        _call?.id != call.id ||
+        _call?.readyToJoin != true ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _attemptedRoom == call.id ||
+        !_openRooms.add(call.id))
       return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CallRoom(client: _client, call: call, host: _isHost),
-      ),
-    );
-  });
+    _attemptedRoom = call.id;
+    ({String brandId, int rateVersion})? upgrade;
+    try {
+      final upgraded = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => CallRoom(
+            client: _client,
+            call: call,
+            host: _isHost,
+            peerName: call.callerName ?? _peerName,
+            confirmVideo:
+                !_isHost &&
+                    call.service == 'audio' &&
+                    !kIsWeb &&
+                    defaultTargetPlatform == TargetPlatform.android &&
+                    call.hostId != null
+                ? (roomContext) async {
+                    final token = widget.account.profileToken;
+                    if (token == null)
+                      throw const CallFailure('Sign in again to start video.');
+                    final details = await AuthClient(_http)
+                        .hostDetails(token, call.hostId!);
+                    final quote = details.rates
+                        .where((rate) => rate.service == 'video')
+                        .firstOrNull;
+                    final brandId = details.brandId;
+                    final version = quote?.rateVersion;
+                    if (quote == null || brandId == null || version == null)
+                      throw const CallFailure(
+                        'Video is unavailable for this expert.',
+                      );
+                    if (!roomContext.mounted) return false;
+                    final agreed = await showDialog<bool>(
+                      context: roomContext,
+                      builder: (dialog) => AlertDialog(
+                        title: const Text('Switch to video?'),
+                        content: Text(
+                          'Your audio call will end. A new video call with ${details.host.name} costs ${formatPaise(quote.amountPaise)} / ${quote.unit}. The expert will need to accept it.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialog),
+                            child: const Text('Keep audio'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dialog, true),
+                            child: const Text('Request video'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (agreed != true) return false;
+                    upgrade = (brandId: brandId, rateVersion: version);
+                    _peerName = details.host.name;
+                    return true;
+                  }
+                : null,
+          ),
+        ),
+      );
+      if (mounted && upgraded == true && upgrade != null) {
+        await _create(
+          'video',
+          selectedHost: call.hostId,
+          confirmedQuote: upgrade,
+        );
+      }
+    } finally {
+      _openRooms.remove(call.id);
+      if (mounted) unawaited(_refresh());
+    }
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll.cancel();
     _presence?.cancel();
-    _host.dispose();
     _http.close();
     super.dispose();
   }
@@ -212,39 +311,90 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final call = _call;
     final ringing = call?.status == 'ringing';
-    final accepted = call?.status == 'accepted' || call?.status == 'connected';
+    final accepted = call?.readyToJoin == true;
+    if (widget.active &&
+        call != null &&
+        accepted &&
+        !_busy &&
+        _attemptedRoom != call.id) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_join(call)),
+      );
+    }
+    if (ringing && !_isHost) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF112729),
+        body: SafeArea(
+          minimum: const EdgeInsets.all(22),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CircleAvatar(
+                  radius: 48,
+                  backgroundColor: Color(0xFFBCEADD),
+                  foregroundColor: Color(0xFF133A35),
+                  child: Icon(Icons.person_outline, size: 46),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Calling?',
+                  style: TextStyle(color: Color(0xFFBCEADD)),
+                ),
+                Text(
+                  _peerName ?? 'Expert',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 48),
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _act('end'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFC33D54),
+                  ),
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('Cancel call'),
+                ),
+                if (_error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(
+                      error,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final content = ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        ScreenIntro(
-          icon: Icons.call_outlined,
-          title: call != null
-              ? 'Call status: ${call.status}'
-              : 'No active call',
-          description: call == null && _isHost
-              ? 'Waiting for incoming calls.'
-              : null,
-        ),
-        if (kDebugMode &&
-            widget.request == null &&
-            !_isHost &&
-            !ringing &&
-            !accepted) ...[
-          TextField(
-            controller: _host,
-            decoration: const InputDecoration(labelText: 'Test host ID'),
+        if (call == null)
+          EmptyActivity(
+            icon: Icons.schedule_rounded,
+            title: _isHost ? 'Waiting for calls' : 'Ready to talk?',
+            subtitle: _isHost
+                ? 'Incoming calls will appear here.'
+                : 'Find an available expert to start a voice or video call.',
+            onDiscover: widget.onDiscover,
+          )
+        else
+          ScreenIntro(
+            icon: Icons.call_outlined,
+            title: 'Call status: ${call.status}',
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : () => _create('audio'),
-            child: const Text('Request audio call'),
+        if (widget.request == null && !_isHost && !ringing && !accepted)
+          OnlineHostSearch(
+            account: widget.account,
+            callsEnabled: !_busy,
+            onCall: (host, service) => _create(service, selectedHost: host.id),
           ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _create('video'),
-              child: const Text('Request video call'),
-            ),
-        ],
         if (widget.request case final request?)
           if (!ringing && !accepted && !_busy && _error != null)
             OutlinedButton(
@@ -268,17 +418,8 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
             label: const Text('Decline'),
           ),
         ],
-        if (ringing && !_isHost)
-          OutlinedButton(
-            onPressed: _busy ? null : () => _act('end'),
-            child: const Text('Cancel call'),
-          ),
         if (accepted) ...[
-          FilledButton(
-            style: _isHost ? guftaguActionStyle : null,
-            onPressed: _busy ? null : _join,
-            child: const Text('Join call'),
-          ),
+          const Center(child: Text('Connecting to the room?')),
           OutlinedButton(
             onPressed: _busy ? null : () => _act('end'),
             child: const Text('End call'),
@@ -324,10 +465,7 @@ class _CallsScreenState extends State<CallsScreen> with WidgetsBindingObserver {
           ? guftaguHostAppBar('Calls')
           : AppBar(title: const Text('Calls')),
       body: _isHost
-          ? DecoratedBox(
-              decoration: const BoxDecoration(gradient: guftaguBackdrop),
-              child: content,
-            )
+          ? DecoratedBox(decoration: guftaguBackdrop, child: content)
           : content,
     );
   }

@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
 import '../design/customer_activity.dart';
+import '../design/guftagu_host_theme.dart';
 
 const _categories = {
   'recharge': (
@@ -307,7 +308,7 @@ class _RaiseTicketState extends State<_RaiseTicket> {
   Widget build(BuildContext context) => Scaffold(
     appBar: activityAppBar('Raise a request'),
     body: DecoratedBox(
-      decoration: const BoxDecoration(gradient: activityGradient),
+      decoration: guftaguBackdrop,
       child: SafeArea(
         top: false,
         child: Center(
@@ -564,7 +565,7 @@ class _TicketThreadState extends State<_TicketThread> {
                             Text(
                               message['author'] == 'customer'
                                   ? 'You'
-                                  : 'Connecto Support',
+                                  : 'Guftagu Support',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),

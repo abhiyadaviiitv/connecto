@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../privacy/language_picker.dart';
+import '../design/activity_confirmation.dart';
 import '../design/connecto_theme.dart';
 import '../design/guftagu_host_theme.dart';
 import 'host_application_screen.dart';
@@ -55,6 +57,9 @@ class _ProfileScreenState extends State<ProfileScreen>
   final _state = TextEditingController();
   final _district = TextEditingController();
   final _selected = <String>{};
+  final _interests = <String>{};
+  Map<String, String> _interestOptions = {};
+  bool _interestsEdited = false;
   Map<String, String>? _languages;
   String? _error;
   bool _loading = true;
@@ -103,19 +108,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _changeLanguage() async {
     if (_savingLanguage) return;
-    final locale = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Change language'),
-        children: [
-          for (final option in privacyLanguages.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, option.key),
-              child: Text(option.value),
-            ),
-        ],
-      ),
-    );
+    final locale = await pickLanguage(context, _locale ?? 'en');
     if (!mounted || locale == null || locale == _locale) return;
     setState(() => _savingLanguage = true);
     try {
@@ -184,7 +177,8 @@ class _ProfileScreenState extends State<ProfileScreen>
       _error = null;
     });
     try {
-      final data = await AuthClient(_http).profile(widget.token);
+      final data = await AuthClient(_http)
+          .profile(widget.token, includeInterests: true);
       final location = data['location'] as Map?;
       final languages = <String, String>{
         for (final item in data['languages'] as List)
@@ -203,6 +197,18 @@ class _ProfileScreenState extends State<ProfileScreen>
       }
       setState(() {
         _languages = languages;
+        _interestOptions = {
+          for (final item in (data['categories'] as List? ?? const []))
+            item['id'] as String: item['label'] as String,
+        };
+        _interests
+          ..clear()
+          ..addAll(
+            (data['categoryIds'] as List? ?? const [])
+                .whereType<String>()
+                .where(_interestOptions.containsKey),
+          );
+        _interestsEdited = false;
         _avatarUrl = data['avatarUrl'] as String?;
         _approvalStatus = data['approvalStatus'] as String?;
         _memberSince = DateTime.tryParse(data['memberSince'] as String? ?? '');
@@ -242,6 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               ? null
               : {'state': state, 'district': _district.text.trim()},
           'languageIds': _selected.toList(),
+          if (_interestsEdited) 'categoryIds': _interests.toList(),
         },
       );
       if (!mounted) return;
@@ -249,6 +256,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         _name.text = saved['displayName'] as String;
         _bio.text = saved['bio'] as String;
         _editing = false;
+        _interestsEdited = false;
       });
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Profile saved.')));
@@ -388,6 +396,17 @@ class _ProfileScreenState extends State<ProfileScreen>
                         _selected.map((id) => _languages?[id] ?? id).join(', '),
                         textAlign: TextAlign.center,
                       ),
+                    if (_interests.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 6,
+                        children: [
+                          for (final id in _interests)
+                            Chip(label: Text(_interestOptions[id]!)),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -510,7 +529,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         ),
         if (_storeUrl case final url?
             when url.scheme == 'https' && url.host.isNotEmpty) ...[
-          _shortcut(Icons.star_outline, 'Rate Connecto', () => _launch(url)),
+          _shortcut(Icons.star_outline, 'Rate Guftagu', () => _launch(url)),
           _shortcut(Icons.share_outlined, 'Copy app link', () async {
             await Clipboard.setData(ClipboardData(text: url.toString()));
             if (mounted) _notice('App link copied.');
@@ -530,6 +549,20 @@ class _ProfileScreenState extends State<ProfileScreen>
             'Privacy',
             () => _open(const PrivacyScreen(host: true)),
           ),
+        if (widget.host)
+          _shortcut(Icons.logout, 'Log out', () async {
+            final accepted = await confirmActivity(
+              context,
+              icon: Icons.logout,
+              title: 'Log out?',
+              description:
+                  'Use your registered sign-in method to return to Guftagu.',
+              confirm: 'Log out',
+            );
+            if (mounted && accepted) {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+            }
+          }),
         const SizedBox(height: 10),
         Text.rich(
           TextSpan(
@@ -860,6 +893,37 @@ class _ProfileScreenState extends State<ProfileScreen>
                           : () => _pickProfileLanguages(languages),
                     ),
                   ),
+                  if (_interestOptions.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Interests',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final option in _interestOptions.entries)
+                          FilterChip(
+                            label: Text(option.value),
+                            selected: _interests.contains(option.key),
+                            onSelected:
+                                busy ||
+                                    (_interests.length >= 10 &&
+                                        !_interests.contains(option.key))
+                                ? null
+                                : (selected) => setState(() {
+                                    if (selected) {
+                                      _interests.add(option.key);
+                                    } else {
+                                      _interests.remove(option.key);
+                                    }
+                                    _interestsEdited = true;
+                                  }),
+                          ),
+                      ],
+                    ),
+                  ],
                   if (_error case final error?)
                     Semantics(
                       liveRegion: true,
@@ -1020,11 +1084,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             : null,
       ),
       body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: widget.host
-              ? guftaguBackdrop
-              : profileBackdrop(Theme.of(context).colorScheme),
-        ),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())

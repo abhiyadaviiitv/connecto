@@ -1,21 +1,24 @@
+import { randomUUID } from "node:crypto";
 import { getMessaging } from "firebase-admin/messaging";
 import type { Db } from "mongodb";
 import { firebaseAuth } from "../auth/firebase";
 
 const templates = {
-  incoming_call: { title: "Incoming call", body: "Open Connecto for your call request.", preference: "calls" },
-  new_message: { title: "New message", body: "Open Connecto to view your message.", preference: "messages" },
-  promotion: { title: "Connecto offer", body: "Open Connecto to see the offer.", preference: "promotions" },
-  withdrawal_status: { title: "Withdrawal update", body: "Open Connecto to see your withdrawal status.", preference: null },
-  host_review: { title: "Host application update", body: "Open Connecto to see your application status.", preference: null },
+  incoming_call: { title: "Incoming call", body: "Open Guftagu for your call request.", preference: "calls" },
+  new_message: { title: "New message", body: "Open Guftagu to view your message.", preference: "messages" },
+  promotion: { title: "Guftagu offer", body: "Open Guftagu to see the offer.", preference: "promotions" },
+  withdrawal_status: { title: "Withdrawal update", body: "Open Guftagu to see your withdrawal status.", preference: null },
+  host_review: { title: "Host application update", body: "Open Guftagu to see your application status.", preference: null },
 } as const;
 
 export async function deliverNotification(db: Db, userId: string, brandIds: string[], event: keyof typeof templates, details: Record<string, string> = {}) {
-  const { title, body, preference } = templates[event];
-  if (preference) {
-    const preferences = await db.collection("notification_preferences").findOne({ userId });
-    if (!(preferences?.[preference] ?? (preference !== "promotions"))) return;
-  }
+  const { title: defaultTitle, body: defaultBody, preference } = templates[event];
+  const title = event === "withdrawal_status" && details.status
+    ? `Withdrawal ${details.status}`
+    : defaultTitle;
+  const body = event === "incoming_call" && details.callerName
+    ? `${details.callerName} requested a ${details.service === "video" ? "video" : "voice"} call.`
+    : defaultBody;
   const crossBrand = event === "incoming_call" || event === "new_message";
   const account = await
     db.collection<{ brandIds: string[] }>("users").findOne({
@@ -27,6 +30,18 @@ export async function deliverNotification(db: Db, userId: string, brandIds: stri
   const brands = await db.collection<{ id: string }>("brands").find({
     id: { $in: crossBrand ? account.brandIds : brandIds }, enabled: true,
   }).toArray();
+  const brandId = brands.find(({ id }) => account.brandIds.includes(id))?.id;
+  if (!brandId) return;
+  const referenceId = details.callId ?? details.conversationId ?? details.withdrawalId;
+  if (event !== "promotion") await db.collection("notifications").insertOne({
+    id: randomUUID(), userId, brandId, type: event, title, body, createdAt: new Date(),
+    ...(referenceId ? { referenceId } : {}),
+  });
+
+  if (preference) {
+    const preferences = await db.collection("notification_preferences").findOne({ userId });
+    if (!(preferences?.[preference] ?? (preference !== "promotions"))) return;
+  }
   const expiresAt = event === "incoming_call" ? Date.parse(details.expiresAt) : undefined;
   if (expiresAt !== undefined && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) return;
   const devices = db.collection<{ token: string; updatedAt: Date; callActions?: boolean }>("device_tokens");

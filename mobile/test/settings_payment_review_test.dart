@@ -20,14 +20,14 @@ void main() {
   testWidgets('payment cancellation stays in review until confirmed', (
     tester,
   ) async {
-    bool? result;
+    RechargeMethod? result;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) {
             return TextButton(
               onPressed: () async =>
-                  result = await Navigator.of(context).push<bool>(
+                  result = await Navigator.of(context).push<RechargeMethod>(
                     MaterialPageRoute(
                       builder: (_) => const PaymentReview(
                         price: 14000,
@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, Cancel'));
     await tester.pumpAndSettle();
-    expect(result, false);
+    expect(result, isNull);
     expect(find.text('Open review'), findsOneWidget);
   });
 }

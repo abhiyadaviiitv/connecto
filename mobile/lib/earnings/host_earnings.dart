@@ -109,7 +109,7 @@ class _HostEarningsState extends State<HostEarnings>
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return DecoratedBox(
-      decoration: const BoxDecoration(gradient: guftaguBackdrop),
+      decoration: guftaguBackdrop,
       child: FutureBuilder(
         future: _snapshot,
         builder: (context, snapshot) {
@@ -666,7 +666,7 @@ class _WithdrawalScreenState extends State<_WithdrawalScreen> {
         ),
       ),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: Form(
             key: _form,

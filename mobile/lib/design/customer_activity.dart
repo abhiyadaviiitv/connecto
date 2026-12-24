@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'guftagu_host_theme.dart';
+
 const activityBlue = Color(0xFF4778F5);
 const activityInk = Color(0xFF101B3A);
 const activityMuted = Color(0xFF625E75);
-const activityGradient = LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Color(0xFFF8DDE8), Color(0xFFF0E8FF), Color(0xFFE5EBFF)],
-  stops: [0, .42, .72],
-);
 
 AppBar activityAppBar(
   String title, {
@@ -18,7 +14,7 @@ AppBar activityAppBar(
   leading: onBack == null ? null : BackButton(onPressed: onBack),
   title: Text(title),
   actions: actions,
-  backgroundColor: const Color(0xFFF8DDE8),
+  backgroundColor: guftaguCream,
   foregroundColor: activityInk,
   surfaceTintColor: Colors.transparent,
 );
@@ -44,7 +40,7 @@ class ActivityFeed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(gradient: activityGradient),
+    decoration: guftaguBackdrop,
     child: SafeArea(
       top: false,
       child: Center(

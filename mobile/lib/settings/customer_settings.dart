@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/customer_activity.dart';
+import '../design/guftagu_host_theme.dart';
 import '../design/activity_confirmation.dart';
 import 'settings_information.dart';
 import '../privacy/privacy_client.dart';
@@ -62,7 +63,7 @@ class _CustomerSettingsState extends State<CustomerSettings>
         description: delete
             ? 'Submit a request for review. You can check its status in Settings.'
             : 'Sign in again using your registered phone, email, or Google account.',
-        confirm: delete ? 'Delete' : 'Yes',
+        confirm: delete ? 'Delete' : 'Log out',
       );
       if (!mounted || !accepted) return;
       if (delete) {
@@ -196,7 +197,7 @@ class _CustomerSettingsState extends State<CustomerSettings>
         onBack: widget.onBack,
       ),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: activityGradient),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -214,7 +215,7 @@ class _CustomerSettingsState extends State<CustomerSettings>
               _menu(Icons.info_outline, 'FAQs', () => _information('FAQs')),
               _menu(
                 Icons.logout,
-                'Logout',
+                'Log out',
                 _accountBusy ? null : () => _accountAction(delete: false),
               ),
               _menu(

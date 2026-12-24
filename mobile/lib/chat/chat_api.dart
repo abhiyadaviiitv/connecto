@@ -10,7 +10,7 @@ import '../auth/native_providers.dart';
 class ChatConversation {
   ChatConversation.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,
-      peerDisplayName = json['peerDisplayName'] as String? ?? 'Connecto member';
+      peerDisplayName = json['peerDisplayName'] as String? ?? 'Guftagu member';
 
   final String id;
   final String peerDisplayName;

@@ -138,7 +138,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final development = widget.consentVersion == _developmentConsentVersion;
     final editable = !_submitting && !_submitted;
     return Scaffold(
-      backgroundColor: guftaguCream,
       appBar: AppBar(
         backgroundColor: guftaguCream,
         title: const Row(

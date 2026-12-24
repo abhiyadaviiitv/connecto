@@ -140,7 +140,7 @@ class _IncomingCallsState extends State<IncomingCalls>
           final panel = _CallBanner(
             brand: brand,
             call: call,
-            accept: () => _answer(call.id, 'accept'),
+            accept: () => _answer(call.id, 'accept', peerName: call.callerName),
             decline: () => _answer(call.id, 'decline'),
           );
           if (brand == Brand.connecto) {
@@ -194,7 +194,7 @@ class _IncomingCallsState extends State<IncomingCalls>
     }
   }
 
-  Future<void> _answer(String id, String action) async {
+  Future<void> _answer(String id, String action, {String? peerName}) async {
     if (!mounted || _answering) return;
     _answering = true;
     _removeBanner();
@@ -204,7 +204,11 @@ class _IncomingCallsState extends State<IncomingCalls>
         unawaited(
           Navigator.of(context).push<void>(
             MaterialPageRoute(
-              builder: (_) => CallsScreen(account: widget.account),
+              builder: (_) => CallsScreen(
+                account: widget.account,
+                initialCall: call,
+                peerName: peerName,
+              ),
             ),
           ),
         );
@@ -313,9 +317,9 @@ class _CallBanner extends StatelessWidget {
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: compact ? guftaguPanel : guftaguBackdrop,
-          ),
+          decoration: compact
+              ? const BoxDecoration(gradient: guftaguPanel)
+              : guftaguBackdrop,
           child: Padding(
             padding: compact
                 ? const EdgeInsets.all(10)

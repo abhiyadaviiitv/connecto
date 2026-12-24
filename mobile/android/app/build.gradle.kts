@@ -110,17 +110,17 @@ android {
     productFlavors {
         create("brandA") {
             dimension = "brand"
-            manifestPlaceholders["connectoAppName"] = "Connecto"
+            manifestPlaceholders["connectoAppName"] = "Guftagu"
         }
         create("brandB") {
             dimension = "brand"
             applicationIdSuffix = ".brandb"
-            manifestPlaceholders["connectoAppName"] = "Connecto B"
+            manifestPlaceholders["connectoAppName"] = "Guftagu B"
         }
         create("brandC") {
             dimension = "brand"
             applicationIdSuffix = ".brandc"
-            manifestPlaceholders["connectoAppName"] = "Connecto C"
+            manifestPlaceholders["connectoAppName"] = "Guftagu C"
         }
     }
 

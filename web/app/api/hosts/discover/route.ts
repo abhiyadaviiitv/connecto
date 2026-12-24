@@ -8,6 +8,10 @@ export const runtime = "nodejs";
 const filterText = z.string().trim().min(1).max(100).optional();
 const filters = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
+  name: filterText,
+  favoritesOnly: z.literal("true").transform(() => true).optional(),
+  myInterests: z.literal("true").transform(() => true).optional(),
+  callsOnly: z.literal("true").transform(() => true).optional(),
   state: filterText, district: filterText,
   languageId: z.string().min(1).max(128).optional(), categoryId: z.string().min(1).max(128).optional(),
   languageIds: z.string().max(1024).transform(value => [...new Set(value.split(","))])

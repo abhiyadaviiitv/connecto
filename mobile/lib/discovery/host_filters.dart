@@ -57,6 +57,8 @@ class _HostFiltersState extends State<HostFilters> {
     final maxRate = _service.isEmpty ? null : _paise(_price.text.trim());
     final minRate = _service.isEmpty ? null : _paise(_minimumPrice.text.trim());
     Navigator.pop(context, <String, String>{
+      if (widget.current['favoritesOnly'] == 'true') 'favoritesOnly': 'true',
+      if (widget.current['myInterests'] == 'true') 'myInterests': 'true',
       if (widget.current['featuredOnly'] == 'true') 'featuredOnly': 'true',
       if (_gender.isNotEmpty) 'gender': _gender,
       if (minRate != null) 'minRatePaise': '$minRate',

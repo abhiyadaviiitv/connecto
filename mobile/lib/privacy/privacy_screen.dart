@@ -7,6 +7,7 @@ import '../design/connecto_theme.dart';
 import '../design/guftagu_host_theme.dart';
 import 'privacy_client.dart';
 import 'privacy_copy.dart';
+import 'language_picker.dart';
 
 class PrivacyScreen extends StatefulWidget {
   const PrivacyScreen({this.host = false, super.key});
@@ -114,9 +115,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           ? guftaguHostAppBar(_text(PrivacyText.title))
           : AppBar(title: Text(_text(PrivacyText.title))),
       body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: widget.host ? guftaguBackdrop : profileBackdrop(colors),
-        ),
+        decoration: guftaguBackdrop,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
@@ -125,27 +124,21 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
               const SizedBox(height: 12),
             ],
             if (_loaded) ...[
-              DropdownButtonFormField<String>(
-                key: ValueKey(_locale),
-                initialValue: _locale,
-                decoration: InputDecoration(
-                  labelText: _text(PrivacyText.language),
-                  prefixIcon: widget.host
-                      ? const Icon(Icons.translate, color: guftaguTeal)
-                      : null,
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.translate),
+                  title: Text(_text(PrivacyText.language)),
+                  subtitle: Text(privacyLanguages[_locale] ?? 'English'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _busy
+                      ? null
+                      : () async {
+                          final locale = await pickLanguage(context, _locale);
+                          if (mounted && locale != null && locale != _locale) {
+                            await _load(locale: locale);
+                          }
+                        },
                 ),
-                onChanged: _busy
-                    ? null
-                    : (value) {
-                        if (value != null) _load(locale: value);
-                      },
-                items: [
-                  for (final entry in privacyLanguages.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                ],
               ),
               const SizedBox(height: 16),
             ],

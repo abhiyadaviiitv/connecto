@@ -12,6 +12,7 @@ const profilePatch = z.strictObject({
   displayName: z.string().trim().min(1).max(80).optional(),
   bio: z.string().trim().max(500).optional(),
   location: location.nullable().optional(),
+  categoryIds: z.array(z.string().min(1).max(128)).max(10).refine(ids => new Set(ids).size === ids.length).optional(),
   languageIds: z.array(z.string().min(1).max(128)).max(10)
     .refine((ids) => new Set(ids).size === ids.length).optional(),
 }).refine((fields) => Object.keys(fields).length > 0);
@@ -30,7 +31,7 @@ async function profileAccount(request: Request) {
 }
 
 type ProfileAccount = Awaited<ReturnType<typeof profileAccount>>;
-type Profile = { approvalStatus?: string; languageIds: string[]; bio?: string; location?: z.infer<typeof location> };
+type Profile = { categoryIds?: string[]; approvalStatus?: string; languageIds: string[]; bio?: string; location?: z.infer<typeof location> };
 
 async function readProfile(db: Db, account: ProfileAccount, session?: ClientSession) {
   const user = await db.collection<{ displayName: string; avatarUrl?: string; createdAt?: Date }>("users").findOne(account.userFilter, {
@@ -38,12 +39,13 @@ async function readProfile(db: Db, account: ProfileAccount, session?: ClientSess
   });
   if (!user) throw new HttpError(403, "PROFILE_FORBIDDEN", "This account cannot access a profile");
   const profile = await db.collection<Profile>(account.collection).findOne({ userId: account.userId }, {
-    session, projection: { languageIds: 1, bio: 1, location: 1, approvalStatus: 1 },
+    session, projection: { languageIds: 1, bio: 1, location: 1, approvalStatus: 1, categoryIds: 1 },
   });
   return {
     userId: account.userId, displayName: user.displayName,
     avatarUrl: user.avatarUrl ?? null, memberSince: user.createdAt ?? null,
     ...(account.host ? { approvalStatus: profile?.approvalStatus ?? null } : {}),
+    categoryIds: profile?.categoryIds ?? [],
     languageIds: profile?.languageIds ?? [], bio: profile?.bio ?? "", location: profile?.location ?? null,
   };
 }
@@ -52,12 +54,15 @@ export async function GET(request: Request) {
   try {
     const account = await profileAccount(request);
     const db = getDatabase();
-    const [profile, languages] = await Promise.all([
+    const includeInterests = new URL(request.url).searchParams.get("includeInterests") === "true";
+    const [profile, languages, categories] = await Promise.all([
       readProfile(db, account),
       db.collection("languages").find({ enabled: true }, { projection: { _id: 0, id: 1, label: 1 } })
         .sort({ label: 1, id: 1 }).toArray(),
+      includeInterests ? db.collection("categories").find({ enabled: true }, { projection: { _id: 0, id: 1, label: 1 } }).sort({ label: 1, id: 1 }).toArray() : [],
     ]);
-    return Response.json({ ...profile, languages }, { headers });
+    const { categoryIds, ...basic } = profile;
+    return Response.json({ ...basic, languages, ...(includeInterests ? { categoryIds, categories } : {}) }, { headers });
   } catch (error) {
     return respondToApiError(error);
   }
@@ -81,6 +86,11 @@ export async function PATCH(request: Request) {
         throw new HttpError(400, "INVALID_LANGUAGES", "Select languages from the current language list");
       }
 
+      if (changes.categoryIds?.length && await db.collection("categories").countDocuments({
+        id: { $in: changes.categoryIds }, enabled: true,
+      }, { session }) !== changes.categoryIds.length) {
+        throw new HttpError(400, "INVALID_INTERESTS", "Select interests from the current list");
+      }
       const now = new Date();
       // Update the account in the same transaction so suspension and role changes cannot race the profile write.
       const updated = await db.collection("users").updateOne(account.userFilter, {
@@ -92,17 +102,19 @@ export async function PATCH(request: Request) {
       await db.collection(account.collection).updateOne({ userId: account.userId }, {
         $set: {
           languageIds: changes.languageIds ?? current.languageIds, updatedAt: now,
+          ...(changes.categoryIds ? { categoryIds: changes.categoryIds } : {}),
           ...(bio ? { bio } : {}), ...(nextLocation ? { location: nextLocation } : {}),
         },
         $unset: { ...(!bio ? { bio: "" } : {}), ...(!nextLocation ? { location: "" } : {}) },
         $setOnInsert: {
           id: randomUUID(), createdAt: now, userId: account.userId,
-          ...(account.host ? { categoryIds: [], approvalStatus: "pending", ratingCount: 0, ratingSum: 0, featured: false } : {}),
+          ...(account.host ? { ...(!changes.categoryIds ? { categoryIds: [] } : {}), approvalStatus: "pending", ratingCount: 0, ratingSum: 0, featured: false } : {}),
         },
       }, { session, upsert: true });
       return readProfile(db, account, session);
     }));
-    return Response.json(profile, { headers });
+    const { categoryIds, ...basic } = profile;
+    return Response.json({ ...basic, ...(changes.categoryIds ? { categoryIds } : {}) }, { headers });
   } catch (error) {
     return respondToApiError(error);
   }

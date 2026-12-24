@@ -167,7 +167,7 @@ class _HostDashboardState extends State<HostDashboard>
         ),
       ),
       child: DecoratedBox(
-        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        decoration: guftaguBackdrop,
         child: RefreshIndicator(
           color: guftaguTeal,
           onRefresh: () => _refresh(heartbeat: _foreground),

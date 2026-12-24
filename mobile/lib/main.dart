@@ -16,13 +16,14 @@ import 'calls/calls_screen.dart';
 import 'calls/recent_calls.dart';
 import 'chat/chat_screen.dart';
 import 'design/connecto_theme.dart';
+import 'design/activity_confirmation.dart';
 import 'design/customer_activity.dart';
 import 'design/host_portrait.dart';
 import 'design/guftagu_host_theme.dart';
 import 'design/money.dart';
 import 'discovery/customer_home.dart';
 import 'earnings/host_earnings.dart';
-import 'notifications/device_notifications.dart';
+import 'notifications/notification_inbox.dart';
 import 'profile/profile_screen.dart';
 import 'privacy/privacy_screen.dart';
 import 'wallet/recharge_screen.dart';
@@ -41,12 +42,17 @@ class ConnectoApp extends StatelessWidget {
     return MaterialApp(
       title: brand.title,
       theme: connectoTheme(brand.seedColor),
+      builder: (context, child) =>
+          DecoratedBox(decoration: guftaguBackdrop, child: child!),
       home: SignInScreen(onSignedIn: _signedInHome),
     );
   }
 }
 
-Widget _signedInHome(SignedInAccount account) {
+Widget _signedInHome(SignedInAccount account) =>
+    PopScope(canPop: false, child: _accountPage(account));
+
+Widget _accountPage(SignedInAccount account) {
   final profileToken = account.profileToken;
   if (account.status == 'active') {
     if (account.role == 'customer') {
@@ -85,13 +91,30 @@ Widget _signedInHome(SignedInAccount account) {
         ],
       ),
       actions: [
-        if (!kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.android &&
-            account.role == 'host' &&
-            account.status == 'pending')
-          DeviceNotificationsButton(brandIds: account.brandIds),
+        if (account.role == 'host' &&
+            account.status == 'pending' &&
+            profileToken != null)
+          const NotificationInboxButton(),
         if (account.role == 'host' && profileToken != null)
           _ProfileButton(token: profileToken, host: true),
+        if (profileToken == null || account.role != 'host')
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Log out',
+              icon: const Icon(Icons.logout),
+              onPressed: () async {
+                final accepted = await confirmActivity(
+                  context,
+                  icon: Icons.logout,
+                  title: 'Log out?',
+                  description: 'Use your registered sign-in method to return to Guftagu.',
+                  confirm: 'Log out',
+                );
+                if (context.mounted && accepted)
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+              },
+            ),
+          ),
         if (account.role == 'host' && profileToken != null)
           Builder(
             builder: (context) => IconButton(
@@ -107,7 +130,7 @@ Widget _signedInHome(SignedInAccount account) {
       ],
     ),
     body: DecoratedBox(
-      decoration: const BoxDecoration(gradient: guftaguBackdrop),
+      decoration: guftaguBackdrop,
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -271,7 +294,11 @@ class _RoleHomeState extends State<_RoleHome> {
             (
               label: 'Calls',
               icon: Icons.call_outlined,
-              body: CallsScreen(account: account),
+              body: CallsScreen(
+                account: account,
+                onDiscover: customer ? discover : null,
+                active: selected == 1,
+              ),
               ownsAppBar: true,
             ),
             if (android && kDebugMode)
@@ -331,7 +358,7 @@ class _RoleHomeState extends State<_RoleHome> {
           ? null
           : AppBar(
               backgroundColor: live && customer
-                  ? const Color(0xFFF8DDE8)
+                  ? guftaguCream
                   : brandedHostHeader
                   ? guftaguCream
                   : null,
@@ -351,11 +378,7 @@ class _RoleHomeState extends State<_RoleHome> {
                   : live && customer && selected == 0
                   ? Row(
                       children: [
-                        Image.asset(
-                          'assets/stitch/connecto-mark.png',
-                          width: 28,
-                          height: 28,
-                        ),
+                        const GuftaguMark(),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
@@ -379,8 +402,7 @@ class _RoleHomeState extends State<_RoleHome> {
                           : '$title preview',
                     ),
               actions: [
-                if (android && account != null)
-                  DeviceNotificationsButton(brandIds: account.brandIds),
+                if (live) const NotificationInboxButton(),
                 if (live && customer)
                   FilledButton.icon(
                     style: activityButtonStyle.copyWith(

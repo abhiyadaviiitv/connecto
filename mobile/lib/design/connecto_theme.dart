@@ -49,7 +49,7 @@ ThemeData connectoTheme(Color seed) {
     shape: WidgetStatePropertyAll(shape),
   );
   return base.copyWith(
-    scaffoldBackgroundColor: colors.surface,
+    scaffoldBackgroundColor: Colors.transparent,
     textTheme: base.textTheme.copyWith(
       displaySmall: base.textTheme.displaySmall?.copyWith(
         fontFamily: 'serif',
@@ -206,9 +206,3 @@ class ScreenIntro extends StatelessWidget {
     );
   }
 }
-
-LinearGradient profileBackdrop(ColorScheme colors) => const LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Color(0xFFFCE7EF), Color(0xFFF4EEFA), Color(0xFFE8F0FE)],
-);

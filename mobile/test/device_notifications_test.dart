@@ -20,12 +20,10 @@ void main() {
       const brand = 'demo_brand_a';
       final state = ScaffoldMessengerState();
       try {
-        await notifications.restore(brand, state);
-        expect(writes, isEmpty);
-        await notifications.enable(brand, state);
+        await notifications.startAutomatically(brand, state);
         await notifications.stop();
-        await notifications.restore(brand, state);
-        await notifications.restore(brand, state);
+        await notifications.startAutomatically(brand, state);
+        await notifications.startAutomatically(brand, state);
         expect(writes, [
           (brand, 'test-installation', true),
           (brand, 'test-installation', false),

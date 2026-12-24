@@ -17,6 +17,9 @@ void main() {
         'displayName': 'Test host',
         'bio': 'I help people practise English.',
         'approvalStatus': 'approved',
+        'categories': [
+          {'id': 'movies', 'label': 'Movies'},
+        ],
         'languageIds': ['en', 'hi'],
         'languages': [
           {'id': 'en', 'label': 'English'},
@@ -44,10 +47,15 @@ void main() {
       await tester.tap(find.text('Edit Profile'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'Updated host');
+      final movies = find.widgetWithText(FilterChip, 'Movies');
+      await tester.ensureVisible(movies);
+      await tester.tap(movies);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save Profile'));
       await tester.tap(find.text('Save Profile'));
       await tester.pumpAndSettle();
       expect(saved?['displayName'], 'Updated host');
+      expect(saved?['categoryIds'], ['movies']);
       expect(find.text('Updated host'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

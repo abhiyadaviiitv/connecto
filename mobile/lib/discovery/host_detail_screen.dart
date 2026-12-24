@@ -41,6 +41,8 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
   bool _openingChat = false;
   bool _safetyBusy = false;
   bool _confirming = false;
+  bool? _favorite;
+  bool _savingFavorite = false;
 
   Future<
     ({
@@ -54,6 +56,24 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
     })
   >
   _load() => AuthClient(_http).hostDetails(widget.token, widget.hostId);
+
+  Future<void> _toggleFavorite(bool saved) async {
+    setState(() => _savingFavorite = true);
+    try {
+      await AuthClient(_http).setFavorite(widget.token, widget.hostId, !saved);
+      if (mounted) setState(() => _favorite = !saved);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update Favorites. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingFavorite = false);
+    }
+  }
 
   Future<void> _safetyAction(String action, String hostName) async {
     setState(() => _safetyBusy = true);
@@ -269,6 +289,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
           MaterialPageRoute(
             builder: (_) => CallsScreen(
               account: widget.account,
+              peerName: host.name,
               request: (
                 hostId: host.id,
                 brandId: brandId,
@@ -304,7 +325,26 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: activityAppBar('Expert Profile'),
+      appBar: activityAppBar(
+        'Expert Profile',
+        actions: [
+          FutureBuilder(
+            future: _details,
+            builder: (context, snapshot) {
+              final host = snapshot.data?.host;
+              if (host == null) return const SizedBox.shrink();
+              final saved = _favorite ?? host.favorite;
+              return IconButton(
+                tooltip: saved ? 'Remove from Favorites' : 'Save to Favorites',
+                onPressed: _savingFavorite
+                    ? null
+                    : () => _toggleFavorite(saved),
+                icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              );
+            },
+          ),
+        ],
+      ),
       body: FutureBuilder(
         future: _details,
         builder: (context, snapshot) {
@@ -489,7 +529,7 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                                   rate.rateVersion == null)
                           ? null
                           : () => _startService(host, rate, brandId),
-                      child: Text(rate.service == 'chat' ? 'Chat' : 'Call'),
+                      child: Text(_serviceName(rate.service)),
                     ),
                   ),
                 ),

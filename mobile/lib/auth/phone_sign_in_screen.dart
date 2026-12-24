@@ -188,7 +188,6 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     final codeSent = _verificationId != null;
     final busy = _sending || _checking;
     return Scaffold(
-      backgroundColor: guftaguCream,
       appBar: AppBar(
         backgroundColor: guftaguCream,
         title: const Row(

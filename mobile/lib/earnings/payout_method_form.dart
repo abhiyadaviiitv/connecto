@@ -132,7 +132,7 @@ class _PayoutMethodFormState extends State<PayoutMethodForm> {
     child: Scaffold(
       appBar: guftaguHostAppBar('Add payout method'),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: Form(
             key: _form,

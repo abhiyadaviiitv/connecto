@@ -58,7 +58,7 @@ class _SettingsInformationState extends State<SettingsInformation> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   const Text(
-                    'Connecto',
+                    'Guftagu',
                     style: TextStyle(
                       fontStyle: FontStyle.italic,
                       fontWeight: FontWeight.w800,
@@ -172,7 +172,7 @@ class _SettingsInformationState extends State<SettingsInformation> {
       'Go back from payment review or close checkout. Check Wallet for the final status if payment may already have been submitted.',
     ),
     (
-      'How do I become a Connecto host?',
+      'How do I become a Guftagu host?',
       'Open My Profile and tap Become an Expert. Submit your application for review.',
     ),
   ];

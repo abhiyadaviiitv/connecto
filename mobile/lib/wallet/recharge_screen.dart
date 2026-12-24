@@ -191,11 +191,11 @@ class _RechargeScreenState extends State<RechargeScreen> {
               item['customAmount'] != true && item['packageId'] == package.id,
         )
         .firstOrNull;
-    if (razorpay && existing != null) {
-      await _verify(existing['id'] as String, resume: true);
-    } else {
-      await _order(package, razorpay: razorpay);
-    }
+    await _order(
+      package,
+      razorpay: razorpay,
+      pendingId: existing?['id'] as String?,
+    );
   }
 
   Future<void> _customAmount(List<Map<String, dynamic>> pending) async {
@@ -245,16 +245,17 @@ class _RechargeScreenState extends State<RechargeScreen> {
               item['customAmount'] == true && item['amountPaise'] == amount,
         )
         .firstOrNull;
-    if (existing == null) {
-      await _order(_RechargePackage.custom(amount), razorpay: true);
-    } else {
-      await _verify(existing['id'] as String, resume: true);
-    }
+    await _order(
+      _RechargePackage.custom(amount),
+      razorpay: true,
+      pendingId: existing?['id'] as String?,
+    );
   }
 
   Future<void> _order(
     _RechargePackage package, {
     required bool razorpay,
+    String? pendingId,
   }) async {
     if (_busy) return;
     setState(() {
@@ -262,8 +263,8 @@ class _RechargeScreenState extends State<RechargeScreen> {
       _error = null;
     });
     try {
-      final confirmed = razorpay
-          ? await Navigator.of(context).push<bool>(
+      final method = razorpay
+          ? await Navigator.of(context).push<RechargeMethod>(
               MaterialPageRoute(
                 builder: (_) => PaymentReview(
                   price: package.price,
@@ -272,32 +273,35 @@ class _RechargeScreenState extends State<RechargeScreen> {
                 ),
               ),
             )
-          : await showDialog<bool>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(
-                  razorpay
-                      ? 'Confirm wallet recharge'
-                      : 'Create sandbox order?',
-                ),
-                content: Text(
-                  'Price ${formatPaise(package.price)}\nWallet credit ${formatPaise(package.credit + package.bonus)}\nBonus ${formatPaise(package.bonus)}',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog, false),
-                    child: const Text('Cancel'),
+          : null;
+      if (!mounted || (razorpay && method == null)) return;
+      final confirmed =
+          razorpay ||
+          (await showDialog<bool>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Create sandbox order?'),
+                  content: Text(
+                    'Price ${formatPaise(package.price)}\nWallet credit ${formatPaise(package.credit + package.bonus)}\nBonus ${formatPaise(package.bonus)}',
                   ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialog, true),
-                    child: Text(
-                      razorpay ? 'Pay with Razorpay' : 'Create test order',
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Cancel'),
                     ),
-                  ),
-                ],
-              ),
-            );
-      if (confirmed != true || !mounted) return;
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Create test order'),
+                    ),
+                  ],
+                ),
+              ) ??
+              false);
+      if (!confirmed || !mounted) return;
+      if (razorpay && pendingId != null) {
+        await _verify(pendingId, resume: true, method: method);
+        return;
+      }
       final quoteKey = jsonEncode(package.request);
       final key = _keys.putIfAbsent(quoteKey, _requestKey);
       final order = await _api.request(
@@ -311,7 +315,8 @@ class _RechargeScreenState extends State<RechargeScreen> {
         _orderResult = order;
         if (razorpay) _data = _load();
       });
-      if (razorpay && order['status'] == 'pending') _openCheckout(order);
+      if (razorpay && order['status'] == 'pending')
+        _openCheckout(order, method: method);
     } catch (error) {
       if (mounted)
         setState(
@@ -324,7 +329,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
     }
   }
 
-  void _openCheckout(Map<String, dynamic> order) {
+  void _openCheckout(Map<String, dynamic> order, {RechargeMethod? method}) {
     final info = order['checkout'] as Map<String, dynamic>?;
     if (info == null || !_checkoutSupported) return;
     final checkout = _checkout ??= Razorpay()
@@ -339,8 +344,27 @@ class _RechargeScreenState extends State<RechargeScreen> {
           'order_id': info['orderId'],
           'amount': order['amountPaise'],
           'currency': order['currency'],
-          'name': 'Connecto',
+          'name': 'Guftagu',
           'description': 'Wallet recharge',
+          'theme': {'color': '#087A70'},
+          if (method != null)
+            'config': {
+              'display': {
+                'blocks': {
+                  'selected': {
+                    'name': method.label,
+                    'instruments': [
+                      {
+                        'method': method.method,
+                        if (method.flow != null) 'flows': [method.flow],
+                      },
+                    ],
+                  },
+                },
+                'sequence': ['block.selected'],
+                'preferences': {'show_default_blocks': false},
+              },
+            },
         });
       },
       (_, _) {
@@ -390,6 +414,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
     String id, {
     Map<String, Object> proof = const {},
     bool resume = false,
+    RechargeMethod? method,
   }) async {
     setState(() {
       _paymentProgress = 'Verifying payment…';
@@ -409,7 +434,8 @@ class _RechargeScreenState extends State<RechargeScreen> {
               'Payment is pending. Check again after Razorpay captures it.';
         }
       });
-      if (resume && result['status'] == 'pending') _openCheckout(result);
+      if (resume && result['status'] == 'pending')
+        _openCheckout(result, method: method);
       final bonus = result['bonusPaise'];
       if (result['status'] == 'paid' && bonus is int && bonus > 0) {
         if (_shownBonuses.add(id) && ModalRoute.isCurrentOf(context) == true) {
@@ -645,7 +671,7 @@ class _RechargeScreenState extends State<RechargeScreen> {
                   if (!data.sandbox && !canPay)
                     Text(
                       data.razorpay
-                          ? 'Open Connecto on Android or iOS to use checkout.'
+                          ? 'Open Guftagu on Android or iOS to use checkout.'
                           : 'Recharge is currently unavailable.',
                     ),
                   if (data.packages.isEmpty)

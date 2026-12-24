@@ -142,7 +142,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 (account.status == 'active' || account.status == 'pending')))) {
       unawaited(
         DeviceNotifications.instance
-            .restore(
+            .startAutomatically(
               DeviceNotifications.brandFor(account.brandIds),
               ScaffoldMessenger.of(context),
             )
@@ -261,7 +261,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final compact = MediaQuery.sizeOf(context).height < 740;
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(

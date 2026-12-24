@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../design/guftagu_host_theme.dart';
 import 'call_client.dart';
 import 'call_video_track.dart';
 
@@ -14,12 +13,16 @@ class CallRoom extends StatefulWidget {
     required this.client,
     required this.call,
     this.host = false,
+    this.peerName,
+    this.confirmVideo,
     super.key,
   });
 
   final CallClient client;
   final CallSession call;
   final bool host;
+  final String? peerName;
+  final Future<bool> Function(BuildContext)? confirmVideo;
 
   @override
   State<CallRoom> createState() => _CallRoomState();
@@ -41,6 +44,12 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   bool _joined = false;
   bool _closing = false;
   bool _muted = false;
+  bool _speaker = false;
+  bool _cameraOn = true;
+  bool _switching = false;
+  bool _changingCamera = false;
+  Timer? _ticker;
+  DateTime? _startedAt;
   bool _changingMute = false;
   String _status = 'Joining call…';
   bool get _isVideo => widget.call.service == 'video';
@@ -50,12 +59,15 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startup = _join();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _startedAt != null && !_closing) setState(() {});
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    _video?.setForeground(_foreground && _connected && !_closing);
+    _video?.setForeground(_foreground && _connected && !_closing && _cameraOn);
     if (_foreground && _poll != null) unawaited(_checkCall());
   }
 
@@ -69,7 +81,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   void _roomJoined(RtcConnection connection) {
     if (!mounted || _closing) return;
     _connected = true;
-    _video?.setForeground(_foreground);
+    _video?.setForeground(_foreground && _cameraOn);
     _video?.start();
     setState(() {
       _joined = true;
@@ -81,7 +93,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   void _connectionChanged(ConnectionStateType state) {
     if (!mounted || _closing) return;
     _connected = state == ConnectionStateType.connectionStateConnected;
-    _video?.setForeground(_foreground && _connected);
+    _video?.setForeground(_foreground && _connected && _cameraOn);
     switch (state) {
       case ConnectionStateType.connectionStateReconnecting:
         _report('Reconnecting…');
@@ -136,6 +148,7 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
             if (!mounted || _closing || uid != peerUid) return;
             setState(() {
               _remoteUid = uid;
+              _startedAt ??= DateTime.now();
               if (_connected) _status = _roomStatus;
             });
           },
@@ -241,7 +254,11 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _leave({required bool endCall, String? message}) async {
+  Future<void> _leave({
+    required bool endCall,
+    String? message,
+    bool switchToVideo = false,
+  }) async {
     if (_closing) return;
     setState(() => _closing = true);
     _video?.setForeground(false);
@@ -250,12 +267,13 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
       try {
         await widget.client.act(widget.call.id, 'end');
       } catch (_) {
+        switchToVideo = false;
         message = 'Left the room. The call could not be ended on the server.';
       }
     }
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(switchToVideo);
     if (message != null)
       messenger.showSnackBar(SnackBar(content: Text(message)));
   }
@@ -290,101 +308,255 @@ class _CallRoomState extends State<CallRoom> with WidgetsBindingObserver {
   @override
   void dispose() {
     _closing = true;
+    _ticker?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_closeRoom());
     super.dispose();
   }
 
+  Future<void> _toggleSpeaker() async {
+    final engine = _engine;
+    if (engine == null || _closing) return;
+    try {
+      await engine.setEnableSpeakerphone(!_speaker);
+      if (mounted && !_closing) setState(() => _speaker = !_speaker);
+    } catch (_) {
+      _report('Could not change the speaker setting.');
+    }
+  }
+
+  Future<void> _toggleCamera() async {
+    final engine = _engine;
+    if (engine == null || _closing || _changingCamera) return;
+    _changingCamera = true;
+    try {
+      await engine.muteLocalVideoStream(_cameraOn);
+      if (!mounted || _closing) return;
+      setState(() => _cameraOn = !_cameraOn);
+      _video?.setForeground(_foreground && _connected && _cameraOn);
+    } catch (_) {
+      _report('Could not change the camera setting.');
+    } finally {
+      _changingCamera = false;
+    }
+  }
+
+  Future<void> _requestVideo() async {
+    final confirm = widget.confirmVideo;
+    if (confirm == null || _switching || _closing) return;
+    setState(() => _switching = true);
+    try {
+      if (await confirm(context) && mounted && !_closing) {
+        if (!await Permission.camera.request().isGranted) {
+          _report('Allow camera access to switch to video.');
+          return;
+        }
+        if (!mounted || _closing) return;
+        await _leave(endCall: true, switchToVideo: true);
+      }
+    } on CallFailure catch (error) {
+      _report(error.message);
+    } catch (_) {
+      _report('Could not check the video rate. Try again.');
+    } finally {
+      if (mounted && !_closing) setState(() => _switching = false);
+    }
+  }
+
+  String get _elapsed {
+    final seconds = DateTime.now()
+        .difference(_startedAt ?? DateTime.now())
+        .inSeconds;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _control(
+    String label,
+    IconData icon,
+    VoidCallback? action, {
+    bool end = false,
+  }) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton.filled(
+        tooltip: label,
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(end ? 68 : 54),
+          backgroundColor: end
+              ? const Color(0xFFC33D54)
+              : const Color(0xDC29413F),
+          foregroundColor: Colors.white,
+        ),
+        onPressed: action,
+        icon: Icon(icon, size: end ? 30 : 23),
+      ),
+      const SizedBox(height: 6),
+      Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final engine = _engine;
     final connection = _connection;
-    final remoteUid = _remoteUid;
-    final title = _isVideo ? 'Video call' : 'Audio call';
-    final content = SafeArea(
-      minimum: const EdgeInsets.all(16),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_isVideo &&
-                !_closing &&
-                engine != null &&
-                connection != null &&
-                remoteUid != null)
-              Flexible(
-                child: AspectRatio(
-                  aspectRatio: 3 / 4,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(widget.host ? 22 : 0),
-                    child: AgoraVideoView(
-                      controller: VideoViewController.remote(
-                        rtcEngine: engine,
-                        canvas: VideoCanvas(uid: remoteUid),
-                        connection: connection,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (!_isVideo || remoteUid == null)
-              CircleAvatar(
-                radius: widget.host ? 44 : 30,
-                foregroundColor: widget.host ? guftaguTeal : null,
-                backgroundColor: widget.host
-                    ? guftaguMint
-                    : Theme.of(context).colorScheme.primaryContainer,
-                child: Icon(
-                  _isVideo ? Icons.videocam_outlined : Icons.call_outlined,
-                ),
-              ),
-            const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                _status,
-                textAlign: TextAlign.center,
-                style: widget.host
-                    ? Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(color: guftaguInk)
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              style: widget.host
-                  ? OutlinedButton.styleFrom(foregroundColor: guftaguTeal)
-                  : null,
-              onPressed: _joined && !_closing ? _toggleMute : null,
-              icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-              label: Text(_muted ? 'Unmute' : 'Mute'),
-            ),
-            if (widget.host) const SizedBox(height: 8),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
-              onPressed: _closing ? null : () => _leave(endCall: true),
-              icon: const Icon(Icons.call_end),
-              label: const Text('End call'),
-            ),
-          ],
-        ),
-      ),
-    );
+    final uid = _remoteUid;
+    final ready = _joined && !_closing;
+    final hasRemoteVideo =
+        _isVideo &&
+        ready &&
+        engine != null &&
+        connection != null &&
+        uid != null;
+    final name = widget.peerName ?? (widget.host ? 'Customer' : 'Expert');
     return PopScope(
       canPop: false,
       child: Scaffold(
-        appBar: widget.host
-            ? guftaguHostAppBar(title, showBack: false)
-            : AppBar(title: Text(title), automaticallyImplyLeading: false),
-        body: widget.host
-            ? DecoratedBox(
-                decoration: const BoxDecoration(gradient: guftaguBackdrop),
-                child: content,
-              )
-            : content,
+        backgroundColor: const Color(0xFF112729),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(-.35, -.45),
+                  radius: 1.05,
+                  colors: [
+                    Color(0xFF31524D),
+                    Color(0xFF112729),
+                    Color(0xFF101C24),
+                  ],
+                ),
+              ),
+            ),
+            if (hasRemoteVideo)
+              AgoraVideoView(
+                controller: VideoViewController.remote(
+                  rtcEngine: engine,
+                  canvas: VideoCanvas(uid: uid),
+                  connection: connection,
+                ),
+              ),
+            SafeArea(
+              minimum: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: Chip(
+                      backgroundColor: const Color(0xE0112729),
+                      side: BorderSide.none,
+                      label: Text(
+                        _isVideo ? 'Video call' : 'Voice call',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: hasRemoteVideo
+                        ? const SizedBox.shrink()
+                        : Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const CircleAvatar(
+                                  radius: 53,
+                                  backgroundColor: Color(0xFFBCEADD),
+                                  foregroundColor: Color(0xFF133A35),
+                                  child: Icon(Icons.person_outline, size: 52),
+                                ),
+                                const SizedBox(height: 18),
+                                Text(
+                                  name,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                  if (hasRemoteVideo && _cameraOn)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: SizedBox(
+                          width: 88,
+                          height: 122,
+                          child: AgoraVideoView(
+                            controller: VideoViewController(
+                              rtcEngine: engine,
+                              canvas: const VideoCanvas(
+                                uid: 0,
+                                sourceType: VideoSourceType.videoSourceCustom,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _status,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  if (_startedAt != null)
+                    Text(
+                      _elapsed,
+                      style: const TextStyle(color: Color(0xFFBCEADD)),
+                    ),
+                  if (widget.confirmVideo != null)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFBCEADD),
+                      ),
+                      onPressed: ready && !_switching ? _requestVideo : null,
+                      icon: const Icon(Icons.videocam_outlined),
+                      label: Text(
+                        _switching ? 'Checking video rate?' : 'Switch to video',
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      if (_isVideo)
+                        _control(
+                          _cameraOn ? 'Camera off' : 'Camera on',
+                          _cameraOn ? Icons.videocam : Icons.videocam_off,
+                          ready ? _toggleCamera : null,
+                        )
+                      else
+                        _control(
+                          'Speaker',
+                          _speaker ? Icons.volume_up : Icons.hearing,
+                          ready ? _toggleSpeaker : null,
+                        ),
+                      _control(
+                        'End call',
+                        Icons.call_end,
+                        _closing ? null : () => _leave(endCall: true),
+                        end: true,
+                      ),
+                      _control(
+                        _muted ? 'Unmute' : 'Mute',
+                        _muted ? Icons.mic_off : Icons.mic,
+                        ready ? _toggleMute : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

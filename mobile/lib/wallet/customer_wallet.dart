@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../auth/auth_client.dart';
 import '../auth/native_providers.dart';
 import '../design/connecto_theme.dart';
+import '../design/guftagu_host_theme.dart';
 import '../design/money.dart';
 
 class CustomerWallet extends StatefulWidget {
@@ -66,7 +67,7 @@ class _CustomerWalletState extends State<CustomerWallet> {
     return Scaffold(
       appBar: AppBar(title: const Text('Wallet')),
       body: DecoratedBox(
-        decoration: BoxDecoration(gradient: profileBackdrop(colors)),
+        decoration: guftaguBackdrop,
         child: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(

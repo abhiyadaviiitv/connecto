@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_client.dart';
@@ -33,16 +32,17 @@ class DeviceNotifications {
   String? _installation;
   String? _brand;
   bool _stopping = false;
+  bool _permissionRequested = false;
   static String brandFor(List<String> brandIds) =>
       AuthClient.endpoint('/api/notifications/devices')
           .queryParameters['brand'] ??
       brandIds.first;
 
-  Future<void> enable(String brand, ScaffoldMessengerState messenger) =>
-      _serialize(() => _start(brand, messenger, prompt: true));
-
-  Future<void> restore(String brand, ScaffoldMessengerState messenger) =>
-      _serialize(() => _start(brand, messenger, prompt: false));
+  Future<void> startAutomatically(
+    String brand,
+    ScaffoldMessengerState messenger,
+  ) =>
+      _serialize(() => _start(brand, messenger, prompt: !_permissionRequested));
 
   Future<void> stop() => _serialize(_stop);
 
@@ -61,14 +61,10 @@ class DeviceNotifications {
     var settings = await messaging.getNotificationSettings();
     if (settings.authorizationStatus != AuthorizationStatus.authorized &&
         prompt) {
+      _permissionRequested = true;
       settings = await messaging.requestPermission();
     }
-    if (settings.authorizationStatus != AuthorizationStatus.authorized) {
-      if (prompt) {
-        throw const SignInFailure('Allow notifications in Android settings.');
-      }
-      return;
-    }
+    if (settings.authorizationStatus != AuthorizationStatus.authorized) return;
     if (_brand == brand && _installation != null) return;
     if (_brand != null) await _stop();
 
@@ -166,61 +162,4 @@ class DeviceNotifications {
       throw const SignInFailure('Could not update device notifications.');
     }
   }
-}
-
-class DeviceNotificationsButton extends StatefulWidget {
-  const DeviceNotificationsButton({required this.brandIds, super.key});
-
-  final List<String> brandIds;
-
-  @override
-  State<DeviceNotificationsButton> createState() =>
-      _DeviceNotificationsButtonState();
-}
-
-class _DeviceNotificationsButtonState extends State<DeviceNotificationsButton> {
-  static const _android = MethodChannel('connecto/incoming_calls');
-  bool _busy = false;
-
-  Future<void> _enable() async {
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
-    String message;
-    var showSettings = false;
-    try {
-      await DeviceNotifications.instance.enable(
-        DeviceNotifications.brandFor(widget.brandIds),
-        messenger,
-      );
-      showSettings = await _android.invokeMethod<bool>('canPopUp') != true;
-      message = showSettings
-          ? 'Allow incoming calls to pop up in Android notification settings.'
-          : 'Device notifications enabled.';
-    } on SignInFailure catch (error) {
-      message = error.message;
-      showSettings = message == 'Allow notifications in Android settings.';
-    } catch (_) {
-      message = 'Could not enable device notifications. Try again.';
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: showSettings
-            ? SnackBarAction(
-                label: 'Settings',
-                onPressed: () => _android.invokeMethod<void>('openSettings'),
-              )
-            : null,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Enable device notifications',
-    onPressed: _busy || widget.brandIds.isEmpty ? null : _enable,
-    icon: const Icon(Icons.notifications_outlined),
-  );
 }

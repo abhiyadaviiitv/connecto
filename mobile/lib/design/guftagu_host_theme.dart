@@ -11,12 +11,44 @@ const guftaguPanel = LinearGradient(
   end: Alignment.bottomRight,
   colors: [Color(0xFF13332F), Color(0xFF205850)],
 );
-const guftaguBackdrop = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFFE2F3EF), Color(0xFFFCF6EB), guftaguCoral],
-  stops: [0, .62, 1],
-);
+const guftaguBackdrop = _GuftaguBackdrop();
+
+class _GuftaguBackdrop extends Decoration {
+  const _GuftaguBackdrop();
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _GuftaguBackdropPainter();
+}
+
+class _GuftaguBackdropPainter extends BoxPainter {
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null || size.isEmpty) return;
+    final rect = offset & size;
+    canvas.drawRect(rect, Paint()..color = const Color(0xFFF9FAFA));
+    for (final glow in const [
+      RadialGradient(
+        center: Alignment(-1.1, -1.06),
+        radius: 1.05,
+        colors: [Color(0xFFCCEAE8), Color(0x00CCEAE8)],
+      ),
+      RadialGradient(
+        center: Alignment(1.12, -1.08),
+        radius: .95,
+        colors: [Color(0xFFFCDDD4), Color(0x00FCDDD4)],
+      ),
+      RadialGradient(
+        center: Alignment(1, 1.32),
+        radius: 1.05,
+        colors: [Color(0xFFE9EFF2), Color(0x00E9EFF2)],
+      ),
+    ]) {
+      canvas.drawRect(rect, Paint()..shader = glow.createShader(rect));
+    }
+  }
+}
 
 class GuftaguMark extends StatelessWidget {
   const GuftaguMark({super.key});

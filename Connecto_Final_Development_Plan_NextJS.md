@@ -550,6 +550,18 @@ Days are relative to the actual project start. Plan a brief daily review and inc
 
 ### Carry-over checklist
 
+- [ ] **Call room acceptance.** Test automatic entry from customer and host actions, microphone and camera permissions, masked self-preview and remote video, and a fresh video request after ending audio at its original rate.
+
+- [ ] **Recharge UI acceptance.** Verify payment method handoff with Razorpay, including UPI intent and QR in an enabled account. Coupon redemption needs approved campaign rules and server-side validation.
+
+- [ ] **Notification inbox acceptance.** Send a new chat message, ring a host, and update a test withdrawal. Verify each recipient sees their own events in the bell inbox and Android restores push after signing in again. Verify the inbox on iOS when device testing is available.
+
+- [ ] **Profile photo acceptance.** Signed Cloudinary upload and image delivery returned HTTP 200 with the active development settings. Verify a signed-in customer can upload a photo and see it after reopening the profile on Android and iOS.
+
+- [ ] **Favorites and profile interests.** Featured and minimum-rating remain separate filters. Customers can save visible hosts into Favorites. Both roles can edit their interest tags and customers can match against host tags with My Interests. Isolated database tests and the profile picker test passed. Signed-in device acceptance is pending.
+
+- [ ] **Customer Calls and Chats discovery.** Removed manual test IDs. Calls and chat search use live host names, and the host profile shows explicit Audio call, Video call, and Chat actions. Both roles share the Guftagu ambient background. Sixteen Flutter tests passed. Verify the signed-in customer-to-host journey on two devices.
+
 - [ ] **Guftagu host-only redesign.** Host Home and Availability, My Profile, and Edit Profile use the Stitch layout and the Guftagu theme. Sign-in, account creation, phone sign-in, and onboarding use the updated brand. Nine targeted Flutter tests passed. Brand A build 4016 installed and launched on TECNO. Signed-in acceptance on TECNO and the remaining host screens are pending.
 - [ ] **Guftagu Earnings and Withdrawals.** The earnings statement, available and held balances, withdrawal history, and request and review screens use the Guftagu theme. Nine targeted Flutter tests passed, including the demo withdrawal validation and hold. Brand A APK 4017 installed and launched on TECNO. Signed-in acceptance with a development payout method is pending.
 - [ ] **Guftagu host application and calls.** Applied the Guftagu theme to the host application and review states, host Calls and active RTC room, and the three in-app incoming prompts. Twelve targeted Flutter tests passed, including decline in each brand. Live approval, call acceptance, camera and audio, and background notification checks are pending. Verified from TECNO that the development backend returns HTTP 200 for health and draft onboarding.

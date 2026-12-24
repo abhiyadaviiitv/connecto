@@ -329,7 +329,7 @@ class _HostApplicationScreenState extends State<HostApplicationScreen> {
     return Scaffold(
       appBar: guftaguHostAppBar('Become an Expert'),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: guftaguBackdrop),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           top: false,
           child: Center(

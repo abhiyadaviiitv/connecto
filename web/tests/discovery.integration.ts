@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { MongoClient } from "mongodb";
 import { GET } from "../app/api/hosts/discover/route";
-import { GET as getHost } from "../app/api/hosts/[hostId]/route";
+import { PATCH as saveProfile } from "../app/api/profiles/me/route";
+import { GET as getHost, PUT as saveFavorite, DELETE as removeFavorite } from "../app/api/hosts/[hostId]/route";
 import { firebaseAuth } from "../src/server/modules/auth/firebase";
 import { closeDatabase } from "../src/server/shared/db";
 import { schema } from "../src/server/shared/schema";
@@ -24,7 +25,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
   };
   const createdAt = new Date();
   try {
-    for (const name of ["users", "host_profiles", "auth_identities", "brands", "languages", "categories", "service_rates", "host_availability", "host_reservations"] as const) {
+    for (const name of ["users", "host_profiles", "auth_identities", "brands", "languages", "categories", "service_rates", "host_availability", "host_reservations", "favorites", "customer_profiles"] as const) {
       const { validator, indexes } = schema[name];
       await db.createCollection(name, { validator });
       await db.collection(name).createIndexes(indexes);
@@ -73,7 +74,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     assert.deepEqual(result.hosts[0], {
       hostId: "eligible-20", displayName: "eligible-20", bio: "Host bio",
       location: { state: "Gujarat", district: "Surat" }, languages: ["English"],
-      age: null, categories: [], featured: true, rating: null, ratingCount: 0, status: "offline", rates: [],
+      age: null, categories: [], featured: true, rating: null, ratingCount: 0, status: "offline", rates: [], availableServices: [],
     });
     const last = await (await browse("customer", "2")).json();
     assert.equal(last.nextPage, null);
@@ -97,6 +98,25 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
     await db.collection("verification_reviews").insertOne({
       userId: hostId, kind: "host", status: "approved", applicationDetails: { gender: "woman" },
     });
+    const auth = { Authorization: "Bearer customer", "Content-Type": "application/json" };
+    const params = { params: Promise.resolve({ hostId }) };
+    const action = (method: string) => new Request("http://localhost/api/hosts/" + hostId, { method, headers: auth });
+    assert.equal((await saveFavorite(action("PUT"), params)).status, 200);
+    assert.equal((await saveFavorite(action("PUT"), params)).status, 200);
+    assert.equal(await db.collection("favorites").countDocuments({ customerId: "customer" }), 1);
+    assert.equal((await (await browse("customer", "1", "&favoritesOnly=true")).json()).hosts[0].hostId, hostId);
+    assert.equal((await removeFavorite(action("DELETE"), params)).status, 200);
+    assert.deepEqual((await (await browse("customer", "1", "&favoritesOnly=true")).json()).hosts, []);
+    const edit = (categoryIds: string[]) => saveProfile(new Request("http://localhost/api/profiles/me", {
+      method: "PATCH", headers: auth, body: JSON.stringify({ categoryIds }),
+    }));
+    assert.equal((await edit(["missing"])).status, 400);
+    assert.equal((await edit(["friendship"])).status, 200);
+    assert.deepEqual((await (await browse("customer", "1", "&myInterests=true")).json()).hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
+    const searched = await (await browse("customer", "1", "&name=ELIGIBLE-2&availableOnly=true&callsOnly=true")).json();
+    assert.deepEqual(searched.hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
+    assert.deepEqual(searched.hosts[0].availableServices, ["audio"]);
+    assert.deepEqual((await (await browse("customer", "1", "&name=.*&availableOnly=true")).json()).hosts, []);
     const random = await (await browse("customer", "1", "&random=true&languageIds=en&gender=woman&minRatePaise=500&maxRatePaise=750&service=audio&unit=minute")).json();
     assert.deepEqual(random.hosts.map(({ hostId }: { hostId: string }) => hostId), [hostId]);
     assert.equal(random.nextPage, null);
@@ -121,6 +141,7 @@ test("discovery lists only public fields for eligible hosts on enabled shared br
 
     const busy = await (await browse("customer")).json();
     assert.equal(busy.hosts[0].status, "busy");
+    assert.deepEqual(busy.hosts[0].availableServices, []);
 
     const detail = (id: string) => getHost(new Request(`http://localhost/api/hosts/${id}`, {
       headers: { Authorization: "Bearer customer" },

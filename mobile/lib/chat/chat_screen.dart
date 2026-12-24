@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../design/connecto_theme.dart';
 import '../design/guftagu_host_theme.dart';
+import '../discovery/online_host_search.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -25,7 +26,6 @@ class ChatInbox extends StatefulWidget {
 class _ChatInboxState extends State<ChatInbox> {
   final _http = http.Client();
   late final _api = ChatApi(_http);
-  final _host = TextEditingController(text: 'day5_host');
   late Future<List<ChatConversation>> _conversations = _api.list();
   bool _opening = false;
   String? _error;
@@ -66,7 +66,6 @@ class _ChatInboxState extends State<ChatInbox> {
   @override
   void dispose() {
     _http.close();
-    _host.dispose();
     super.dispose();
   }
 
@@ -74,6 +73,70 @@ class _ChatInboxState extends State<ChatInbox> {
   Widget build(BuildContext context) {
     final isCustomer = widget.account.role == 'customer';
     final host = widget.account.role == 'host';
+    final history = FutureBuilder(
+      future: _conversations,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const LinearProgressIndicator();
+        }
+        if (snapshot.hasError) {
+          return const Text('Could not load chats. Tap Refresh to retry.');
+        }
+        final chats = snapshot.data ?? [];
+        if (chats.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: host
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text('No conversations yet.'),
+            ),
+          );
+        }
+        final colors = Theme.of(context).colorScheme;
+        return Card(
+          margin: const EdgeInsets.only(top: 12),
+          color: host ? Colors.white : colors.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: host ? guftaguBorder : colors.outlineVariant,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (i, chat) in chats.indexed) ...[
+                if (i > 0) Divider(height: 1, color: colors.outlineVariant),
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: host
+                        ? guftaguMint
+                        : colors.primaryContainer,
+                    child: Icon(
+                      Icons.chat_bubble_outline,
+                      color: host ? guftaguTeal : colors.onPrimaryContainer,
+                      size: 18,
+                    ),
+                  ),
+                  title: Text(chat.peerDisplayName),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  onTap: _opening ? null : () => _open(() async => chat),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
     return Scaffold(
       appBar: AppBar(
         backgroundColor: host ? guftaguCream : null,
@@ -91,7 +154,7 @@ class _ChatInboxState extends State<ChatInbox> {
         ],
       ),
       body: DecoratedBox(
-        decoration: BoxDecoration(gradient: host ? guftaguBackdrop : null),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -125,107 +188,15 @@ class _ChatInboxState extends State<ChatInbox> {
                   icon: Icons.chat_bubble_outline,
                   title: 'Conversations',
                 ),
-              if (isCustomer && widget.account.brandIds.isNotEmpty) ...[
-                TextField(
-                  controller: _host,
-                  decoration: const InputDecoration(labelText: 'Host ID'),
-                ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: _opening
-                      ? null
-                      : () {
-                          final host = _host.text.trim();
-                          if (host.isEmpty) {
-                            setState(() => _error = 'Enter a host ID.');
-                            return;
-                          }
-                          unawaited(
-                            _open(
-                              () => _api.open(
-                                widget.account.brandIds.first,
-                                host,
-                              ),
-                            ),
-                          );
-                        },
-                  child: const Text('Start chat'),
-                ),
-              ],
               if (_error != null) Text(_error!),
-              FutureBuilder(
-                future: _conversations,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const LinearProgressIndicator();
-                  }
-                  if (snapshot.hasError) {
-                    return const Text(
-                      'Could not load chats. Tap Refresh to retry.',
-                    );
-                  }
-                  final chats = snapshot.data ?? [];
-                  if (chats.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: host
-                              ? Colors.white
-                              : Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text('No conversations yet.'),
-                      ),
-                    );
-                  }
-                  final colors = Theme.of(context).colorScheme;
-                  return Card(
-                    margin: const EdgeInsets.only(top: 12),
-                    color: host ? Colors.white : colors.surfaceContainerLowest,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: host ? guftaguBorder : colors.outlineVariant,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        for (final (i, chat) in chats.indexed) ...[
-                          if (i > 0)
-                            Divider(height: 1, color: colors.outlineVariant),
-                          ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: host
-                                  ? guftaguMint
-                                  : colors.primaryContainer,
-                              child: Icon(
-                                Icons.chat_bubble_outline,
-                                color: host
-                                    ? guftaguTeal
-                                    : colors.onPrimaryContainer,
-                                size: 18,
-                              ),
-                            ),
-                            title: Text(chat.peerDisplayName),
-                            trailing: Icon(
-                              Icons.chevron_right,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            onTap: _opening
-                                ? null
-                                : () => _open(() async => chat),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
-              ),
+              if (isCustomer)
+                OnlineHostSearch(
+                  account: widget.account,
+                  emptyQueryContent: history,
+                  onProfileReturn: _refresh,
+                )
+              else
+                history,
             ],
           ),
         ),
@@ -510,9 +481,7 @@ class _ChatThreadState extends State<ChatThread> {
         ],
       ),
       body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: widget.host ? guftaguBackdrop : null,
-        ),
+        decoration: guftaguBackdrop,
         child: SafeArea(
           child: Column(
             children: [
